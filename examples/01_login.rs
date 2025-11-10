@@ -10,15 +10,12 @@ use std::env;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load .env file if it exists
+    let _ = dotenvy::dotenv();
+    
     println!("=== Jatelindo API - Login Example ===\n");
 
-    // Load credentials from environment variables
-    // Set these before running:
-    //   export JATELINDO_API_KEY="your_api_key"
-    //   export JATELINDO_USERNAME="your_username"
-    //   export JATELINDO_PASSWORD="your_password"
-    //   export JATELINDO_SECRET="your_secret"
-    
+    // Load credentials from environment variables or .env file
     let credentials = Credentials::new(
         env::var("JATELINDO_API_KEY").unwrap_or_else(|_| "your_api_key".to_string()),
         env::var("JATELINDO_USERNAME").unwrap_or_else(|_| "your_username".to_string()),

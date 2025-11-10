@@ -23,14 +23,19 @@ impl Config {
     }
 
     /// Create configuration for development environment
+    /// Uses JATELINDO_DEV_URL environment variable, or defaults to the public dev URL
     pub fn development() -> Result<Self> {
-        Self::new("https://dev-transferonline.fello.id:14991")
+        let url = std::env::var("JATELINDO_DEV_URL")
+            .unwrap_or_else(|_| "https://dev-transferonline.fello.id:14890".to_string());
+        Self::new(&url)
     }
 
     /// Create configuration for production environment
+    /// Uses JATELINDO_PROD_URL environment variable, or defaults to the production URL
     pub fn production() -> Result<Self> {
-        // Note: Update this URL when production endpoint is available
-        Self::new("https://transferonline.fello.id:14991")
+        let url = std::env::var("JATELINDO_PROD_URL")
+            .unwrap_or_else(|_| "https://transferonline.fello.id:14890".to_string());
+        Self::new(&url)
     }
 
     /// Set custom timeout

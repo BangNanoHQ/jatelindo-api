@@ -10,9 +10,13 @@
 
 use jatelindo_api::{Credentials, JatelindoClient, SingleTransferRequest};
 use std::env;
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load .env file if it exists
+    let _ = dotenvy::dotenv();
+    
     println!("=== Jatelindo API - Single Transfer Example ===\n");
     println!("⚠️  WARNING: This will execute a REAL transfer!");
     println!("⚠️  Make sure you're using test credentials or small amounts!\n");

@@ -12,11 +12,16 @@
 
 use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest, TransactionStatusRequest};
 use std::env;
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("=== Jatelindo API - Complete Transfer Flow ===\n");
+    // Load .env file if it exists
+    let _ = dotenvy::dotenv();
+    
+    println!("=== Jatelindo API - Complete Flow Example ===\n");
 
+    // Load credentials from environment variables or .env file
     let credentials = Credentials::new(
         env::var("JATELINDO_API_KEY").unwrap_or_else(|_| "your_api_key".to_string()),
         env::var("JATELINDO_USERNAME").unwrap_or_else(|_| "your_username".to_string()),

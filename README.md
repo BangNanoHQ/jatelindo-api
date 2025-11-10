@@ -27,22 +27,48 @@ jatelindo-api = "0.1.0"
 tokio = { version = "1.32.0", features = ["full"] }
 ```
 
+## Configuration
+
+### Environment Variables
+
+The library supports the following environment variables:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `JATELINDO_DEV_URL` | Development API URL | `https://dev-transferonline.fello.id:14890` |
+| `JATELINDO_PROD_URL` | Production API URL | `https://transferonline.fello.id:14890` |
+| `JATELINDO_API_KEY` | Your API key | - |
+| `JATELINDO_USERNAME` | Your username | - |
+| `JATELINDO_PASSWORD` | Your password | - |
+| `JATELINDO_SECRET` | Your secret key | - |
+
+**Example `.env` file:**
+```bash
+JATELINDO_DEV_URL=https://dev-transferonline.fello.id:14890
+JATELINDO_API_KEY=534715a1-348e-11ee-80e3-00259064666c
+JATELINDO_USERNAME=devids
+JATELINDO_PASSWORD=dlijlk125
+JATELINDO_SECRET=uihjbmn1281AS8sh1
+```
+
 ## Quick Start
 
 ```rust
 use jatelindo_api::{Credentials, JatelindoClient, InquiryRequest, SingleTransferRequest};
+use std::env;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Create credentials
+    // Create credentials from environment variables
     let credentials = Credentials::new(
-        "your_api_key".to_string(),
-        "your_username".to_string(),
-        "your_password".to_string(),
-        "your_secret".to_string(),
+        env::var("JATELINDO_API_KEY")?,
+        env::var("JATELINDO_USERNAME")?,
+        env::var("JATELINDO_PASSWORD")?,
+        env::var("JATELINDO_SECRET")?,
     );
 
     // Create client for development environment
+    // Uses JATELINDO_DEV_URL if set, otherwise uses default
     let mut client = JatelindoClient::development(credentials)?;
 
     // Login to get session token

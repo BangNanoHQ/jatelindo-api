@@ -32,9 +32,23 @@ impl JatelindoClient {
     }
 
     /// Create a client for development environment
+    /// Note: Accepts invalid SSL certificates for development servers
     pub fn development(credentials: Credentials) -> Result<Self> {
         let config = Config::development()?;
-        Self::new(config, credentials)
+        
+        // Development client accepts invalid certificates (self-signed, etc.)
+        let http_client = HttpClient::builder()
+            .timeout(Duration::from_secs(config.timeout_secs))
+            .danger_accept_invalid_certs(true)
+            .build()
+            .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?;
+
+        Ok(Self {
+            config,
+            credentials,
+            http_client,
+            session_token: None,
+        })
     }
 
     /// Create a client for production environment
@@ -174,7 +188,7 @@ impl JatelindoClient {
         let mut params = BTreeMap::new();
         params.insert("accountNo".to_string(), request.account_no.clone());
         params.insert("amount".to_string(), request.amount.to_string());
-        params.insert("channelID".to_string(), request.channel_id.to_string());
+        params.insert("channelId".to_string(), request.channel_id.to_string());
         if let Some(desc) = &request.description {
             params.insert("description".to_string(), desc.clone());
         }
@@ -223,7 +237,7 @@ impl JatelindoClient {
         let mut params = BTreeMap::new();
         params.insert("accountNo".to_string(), request.account_no.clone());
         params.insert("amount".to_string(), request.amount.to_string());
-        params.insert("channelID".to_string(), request.channel_id.to_string());
+        params.insert("channelId".to_string(), request.channel_id.to_string());
         if let Some(desc) = &request.description {
             params.insert("description".to_string(), desc.clone());
         }

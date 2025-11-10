@@ -8,9 +8,13 @@
 
 use jatelindo_api::{Credentials, JatelindoClient, TransactionStatusRequest};
 use std::env;
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load .env file if it exists
+    let _ = dotenvy::dotenv();
+    
     println!("=== Jatelindo API - Transaction Status Example ===\n");
 
     let credentials = Credentials::new(

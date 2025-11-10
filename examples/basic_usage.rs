@@ -2,15 +2,19 @@ use jatelindo_api::{
     Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest,
     TransactionHistoryRequest, TransactionStatusRequest,
 };
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Create credentials (replace with your actual credentials)
+    // Load .env file if it exists
+    let _ = dotenvy::dotenv();
+    
+    // Create credentials from environment variables or .env file
     let credentials = Credentials::new(
-        "your_api_key".to_string(),
-        "your_username".to_string(),
-        "your_password".to_string(),
-        "your_secret".to_string(),
+        std::env::var("JATELINDO_API_KEY").unwrap_or_else(|_| "your_api_key".to_string()),
+        std::env::var("JATELINDO_USERNAME").unwrap_or_else(|_| "your_username".to_string()),
+        std::env::var("JATELINDO_PASSWORD").unwrap_or_else(|_| "your_password".to_string()),
+        std::env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
     // Create client for development environment

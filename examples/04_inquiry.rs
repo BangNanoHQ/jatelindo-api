@@ -8,9 +8,13 @@
 
 use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient};
 use std::env;
+use dotenvy::dotenv;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load .env file if it exists
+    let _ = dotenv();
+    
     println!("=== Jatelindo API - Account Inquiry Example ===\n");
 
     let credentials = Credentials::new(

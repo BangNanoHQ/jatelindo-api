@@ -9,7 +9,7 @@ pub struct SingleTransferRequest {
     #[serde(rename = "traceNumber")]
     pub trace_number: String,
     pub amount: u64,
-    #[serde(rename = "channelID")]
+    #[serde(rename = "channelId")]
     pub channel_id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
