@@ -1,16 +1,27 @@
+// Core modules
+pub mod auth;
+pub mod client;
+pub mod config;
+pub mod error;
+pub mod types;
+
+// API endpoint modules
 pub mod transfer;
 
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+// Re-export commonly used types for convenience
+pub use auth::{Credentials, SessionToken};
+pub use client::JatelindoClient;
+pub use config::Config;
+pub use error::{JatelindoError, Result};
+pub use types::{ResponseCode, Status};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+// Re-export transfer module types
+pub use transfer::{
+    BalanceData, BalanceInquiryResponse, DisbursementData, InquiryInfo, InquiryRequest,
+    InquiryResponse, LoginData, LoginResponse, SingleTransferRequest, SingleTransferResponse,
+    TransactionHistoryData, TransactionHistoryRequest, TransactionHistoryResponse,
+    TransactionStatusData, TransactionStatusRequest, TransactionStatusResponse,
+};
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+/// Library version
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

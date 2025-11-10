@@ -1,0 +1,125 @@
+use crate::error::Result;
+use base64::{engine::general_purpose, Engine as _};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+/// Credentials for API authentication
+#[derive(Debug, Clone)]
+pub struct Credentials {
+    /// API Key provided by JPA
+    pub api_key: String,
+    /// Username provided by JPA
+    pub username: String,
+    /// Password provided by JPA
+    pub password: String,
+    /// Secret key provided by JPA (will be MD5 hashed)
+    pub secret: String,
+}
+
+impl Credentials {
+    /// Create new credentials
+    pub fn new(api_key: String, username: String, password: String, secret: String) -> Self {
+        Self {
+            api_key,
+            username,
+            password,
+            secret,
+        }
+    }
+
+    /// Generate Basic Auth header value (base64 encoded username:password)
+    pub fn basic_auth(&self) -> String {
+        let auth_string = format!("{}:{}", self.username, self.password);
+        general_purpose::STANDARD.encode(auth_string.as_bytes())
+    }
+
+    /// Generate MD5 hash of the secret
+    pub fn hashed_secret(&self) -> String {
+        let digest = md5::compute(self.secret.as_bytes());
+        format!("{:x}", digest)
+    }
+}
+
+/// Generate RequestAuth header value using SHA256
+/// 
+/// Format: SHA256(secret=[HASHED_SECRET]/[PARAM_1]=[VALUE_1]/[PARAM_2]=[VALUE_2]/...)
+/// Parameters must be in alphabetical order
+pub fn generate_request_auth(
+    hashed_secret: &str,
+    params: &BTreeMap<String, String>,
+) -> Result<String> {
+    // Build the string to hash
+    let mut auth_string = format!("secret={}", hashed_secret);
+    
+    for (key, value) in params.iter() {
+        auth_string.push_str(&format!("/{}={}", key, value));
+    }
+
+    // Generate SHA256 hash
+    let mut hasher = Sha256::new();
+    hasher.update(auth_string.as_bytes());
+    let result = hasher.finalize();
+    
+    Ok(format!("{:x}", result))
+}
+
+/// Session token holder
+#[derive(Debug, Clone)]
+pub struct SessionToken {
+    pub token: String,
+}
+
+impl SessionToken {
+    pub fn new(token: String) -> Self {
+        Self { token }
+    }
+
+    /// Get Bearer token format for Authorization header
+    pub fn bearer_token(&self) -> String {
+        format!("Bearer {}", self.token)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_basic_auth() {
+        let creds = Credentials::new(
+            "test_api_key".to_string(),
+            "1112143".to_string(),
+            "123456".to_string(),
+            "test_secret".to_string(),
+        );
+        
+        let basic_auth = creds.basic_auth();
+        assert_eq!(basic_auth, "MTExMjE0MzoxMjM0NTY=");
+    }
+
+    #[test]
+    fn test_md5_hash() {
+        let creds = Credentials::new(
+            "test_api_key".to_string(),
+            "username".to_string(),
+            "password".to_string(),
+            "65e9c860-611c-11ea-beb5-02425f43d8aa".to_string(),
+        );
+        
+        let hashed = creds.hashed_secret();
+        assert_eq!(hashed, "325f1d2c121f007547fcabaafcea1749");
+    }
+
+    #[test]
+    fn test_request_auth_generation() {
+        let hashed_secret = "caa022e1fddf372d728e317a42f264db";
+        let mut params = BTreeMap::new();
+        params.insert("amount".to_string(), "43000".to_string());
+        params.insert("description".to_string(), "IPLRT003".to_string());
+        params.insert("name".to_string(), "Arie".to_string());
+        
+        let request_auth = generate_request_auth(hashed_secret, &params).unwrap();
+        // The result should be a valid SHA256 hash (64 hex characters)
+        assert_eq!(request_auth.len(), 64);
+    }
+}

@@ -1,15 +1,19 @@
 // Transfer module for jatelindo-api
 
-pub fn example_transfer_function() -> String {
-    "Transfer module is working!".to_string()
-}
+pub mod balance;
+pub mod history;
+pub mod inquiry;
+pub mod login;
+pub mod single_transfer;
+pub mod status;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_example() {
-        assert_eq!(example_transfer_function(), "Transfer module is working!");
-    }
-}
+// Re-export commonly used types
+pub use balance::{BalanceData, BalanceInquiryResponse};
+pub use history::{TransactionHistoryData, TransactionHistoryRequest, TransactionHistoryResponse};
+pub use inquiry::{InquiryInfo, InquiryRequest, InquiryResponse};
+pub use login::{LoginData, LoginResponse};
+pub use single_transfer::{
+    DisbursementData, SingleTransferRequest, SingleTransferResponse, SourceAccount,
+    DestinationAccount,
+};
+pub use status::{TransactionStatusData, TransactionStatusRequest, TransactionStatusResponse};
