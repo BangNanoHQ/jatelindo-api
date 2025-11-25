@@ -10,8 +10,8 @@ use std::env;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Login Example ===\n");
 

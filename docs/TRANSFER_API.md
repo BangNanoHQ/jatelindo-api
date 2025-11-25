@@ -739,7 +739,7 @@ Berikut sequence diagram transaction status :
 `https://dev-transferonline.fello.id: 14991/Host/Transfer/Transaction/Status`
 
 **Method**
-GET
+POST
 
 -----
 
@@ -761,7 +761,7 @@ GET
 **Request Example:**
 
 ```curl
-curl --location --request GET 'http://dev-transferonline.fello.id:14991/Host/Transfer/Transaction/Status
+curl --location --request POST 'http://dev-transferonline.fello.id:14991/Host/Transfer/Transaction/Status
 
 '\
 --header 'APIKey: {{api.key}}' \

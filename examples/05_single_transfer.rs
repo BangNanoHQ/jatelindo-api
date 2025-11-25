@@ -8,14 +8,14 @@
 /// Usage:
 ///   cargo run --example 05_single_transfer
 
-use jatelindo_api::{Credentials, JatelindoClient, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest};
 use std::env;
 use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Single Transfer Example ===\n");
     println!("⚠️  WARNING: This will execute a REAL transfer!");
@@ -35,21 +35,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     client.login().await?;
     println!("✅ Login successful\n");
 
-    // Step 2: Execute Transfer
-    println!("Step 2: Executing transfer...\n");
+    // Step 2: Inquiry (required before transfer)
+    println!("Step 2: Performing inquiry (required before transfer)...\n");
     
-    // Create transfer request
-    // ⚠️ Replace these values with actual data
+    let inquiry = InquiryRequest::new(
+        "1250010399080".to_string(),
+        10000,
+        3,
+        "08123456789".to_string(),
+        "Lionel Messi".to_string(),
+    );
+    
+    match client.inquiry(inquiry).await {
+        Ok(inquiry_result) => {
+            println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
+        }
+        Err(e) => {
+            println!("❌ Inquiry failed: {}", e);
+            return Err(e.into());
+        }
+    }
+
+    // Step 3: Execute Transfer
+    println!("Step 3: Executing transfer...\n");
+    
+    // Create transfer request using valid test account from docs
+    // Test account: Mandiri 1250010399080 (Lionel Messi)
+    // Note: traceNumber must be max 19 numeric characters
+    let trace_number = format!("{}", chrono::Utc::now().timestamp()); // Unix timestamp (numeric only)
     let transfer_request = SingleTransferRequest::new(
-        "1234567890".to_string(),           // Destination account number
-        format!("TRACE{}", chrono::Utc::now().timestamp()), // Unique trace number
+        "1250010399080".to_string(),        // Valid Mandiri test account
+        trace_number.clone(),               // Unique numeric trace number
         10000,                              // Amount (IDR 10,000 for testing)
-        4,                                  // Channel ID (4 = BCA)
+        3,                                  // Channel ID (3 = Mandiri)
         "08123456789".to_string(),          // Phone number
-        "John Doe".to_string(),             // Recipient name
+        "Lionel Messi".to_string(),         // Recipient name (must match account holder)
     )
-    .with_description("Test transfer".to_string())
-    .with_email("recipient@example.com".to_string());
+    .with_description("Test transfer from Rust SDK".to_string())
+    .with_email("test@example.com".to_string());
     
     println!("Transfer Details:");
     println!("  ┌─────────────────────────────────────────");
@@ -64,13 +87,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("  └─────────────────────────────────────────\n");
     
-    // Uncomment the following lines to actually execute the transfer
-    // Comment them out by default for safety
+    // Execute the transfer (enabled for sandbox testing)
+    println!("🚀 Executing transfer in sandbox environment...\n");
     
-    println!("🛑 Transfer execution is DISABLED by default for safety.");
-    println!("To enable, uncomment the transfer code in this example file.\n");
-    
-    /*
     match client.single_transfer(transfer_request).await {
         Ok(response) => {
             println!("✅ Transfer submitted!");
@@ -85,7 +104,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  │ From: {} ({})", data.source_account.from_name, data.source_account.from_username);
                 println!("  │ To: {} - {}", data.destination_account.bank_name, data.destination_account.account_no);
                 println!("  ├─────────────────────────────────────────");
-                println!("  │ Admin Fee: IDR {}", data.customer_admin);
+                if let Some(admin) = &data.customer_admin {
+                    println!("  │ Admin Fee: IDR {}", admin);
+                }
                 println!("  └─────────────────────────────────────────");
             }
             
@@ -97,7 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             if response.needs_status_check() {
                 println!("\n⏳ Transaction status: PENDING");
                 println!("💡 Use example 06_transaction_status to check the final status");
-                println!("   Trace Number: {}", transfer_request.trace_number);
+                println!("   Trace Number: {}", trace_number);
             } else {
                 println!("\n✅ Transaction completed immediately");
             }
@@ -113,7 +134,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err(e.into());
         }
     }
-    */
 
     println!("\n=== Example completed ===");
     Ok(())

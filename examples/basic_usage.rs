@@ -6,8 +6,8 @@ use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     // Create credentials from environment variables or .env file
     let credentials = Credentials::new(
@@ -59,11 +59,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 4. Inquiry - Check destination account
     println!("4. Performing inquiry...");
     let inquiry_request = InquiryRequest::new(
-        "1234567890".to_string(),      // Replace with actual account number
-        100000,                         // Amount in IDR
-        4,                              // Channel ID (4 = BCA)
-        "08123456789".to_string(),      // Phone number
-        "John Doe".to_string(),         // Name
+        "1250010399080".to_string(),    // Valid Mandiri test account
+        10000,                           // Amount in IDR
+        3,                               // Channel ID (3 = Mandiri)
+        "08123456789".to_string(),       // Phone number
+        "Lionel Messi".to_string(),      // Name
     )
     .with_description("Test inquiry".to_string())
     .with_email("test@example.com".to_string());
@@ -73,7 +73,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("   ✓ Inquiry successful!");
             println!("   Account Name: {}", inquiry_response.inquiry_info.account_name);
             println!("   Bank: {}", inquiry_response.inquiry_info.bank_name);
-            println!("   Admin Fee: {}", inquiry_response.inquiry_info.customer_admin);
+            if let Some(admin) = &inquiry_response.inquiry_info.customer_admin {
+                println!("   Admin Fee: {}", admin);
+            }
             println!("   Reference ID: {}\n", inquiry_response.reference_id);
         }
         Err(e) => {

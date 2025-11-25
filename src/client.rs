@@ -37,9 +37,14 @@ impl JatelindoClient {
         let config = Config::development()?;
         
         // Development client accepts invalid certificates (self-signed, etc.)
+        // Use HTTP/1.1 only - server doesn't support HTTP/2 properly
+        // Disable connection pooling and use title case headers for compatibility
         let http_client = HttpClient::builder()
             .timeout(Duration::from_secs(config.timeout_secs))
             .danger_accept_invalid_certs(true)
+            .http1_only()
+            .pool_max_idle_per_host(0)
+            .http1_title_case_headers()
             .build()
             .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?;
 
@@ -68,22 +73,33 @@ impl JatelindoClient {
     }
 
     /// Login to get a session token
+    /// Uses ureq instead of reqwest because the server requires exact header casing (APIKey)
+    /// which reqwest cannot provide due to its internal header normalization
     pub async fn login(&mut self) -> Result<LoginResponse> {
         let url = self.config.endpoint(endpoints::LOGIN)?;
+        let url_string = url.to_string();
+        let api_key = self.credentials.api_key.clone();
+        let basic_auth = self.credentials.basic_auth();
 
-        let response = self
-            .http_client
-            .post(url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("APIKey", &self.credentials.api_key)
-            .header(
-                "Authorization",
-                format!("Basic {}", self.credentials.basic_auth()),
-            )
-            .send()
-            .await?;
+        // Use ureq in a blocking task since it's synchronous
+        let login_response = tokio::task::spawn_blocking(move || {
+            // ureq preserves exact header casing
+            let response = ureq::post(&url_string)
+                .set("APIKey", &api_key) // Exact casing preserved!
+                .set("Authorization", &format!("Basic {}", basic_auth))
+                .set("Content-Length", "0")
+                .call()
+                .map_err(|e| JatelindoError::Other(format!("ureq request failed: {}", e)))?;
 
-        let login_response: LoginResponse = response.json().await?;
+            // Parse the JSON response
+            let login_response: LoginResponse = response
+                .into_json()
+                .map_err(|e| JatelindoError::Other(format!("JSON parse error: {}", e)))?;
+
+            Ok::<LoginResponse, JatelindoError>(login_response)
+        })
+        .await
+        .map_err(|e| JatelindoError::Other(format!("Task join error: {}", e)))??;
 
         // Check if login was successful
         if !login_response.is_success() {
@@ -108,6 +124,75 @@ impl JatelindoClient {
         generate_request_auth(&hashed_secret, params)
     }
 
+    /// Helper method to make POST requests with ureq (preserves exact header casing)
+    async fn ureq_post_json<T: serde::de::DeserializeOwned + Send + 'static>(
+        url: String,
+        api_key: String,
+        headers: Vec<(&'static str, String)>,
+        form_data: Option<String>,
+    ) -> Result<T> {
+        tokio::task::spawn_blocking(move || {
+            let mut request = ureq::post(&url).set("APIKey", &api_key);
+            
+            // Add additional headers
+            for (key, value) in headers {
+                request = request.set(key, &value);
+            }
+            
+            // Send request with or without form data
+            let response = if let Some(data) = form_data {
+                request
+                    .set("Content-Type", "application/x-www-form-urlencoded")
+                    .send_string(&data)
+            } else {
+                request.set("Content-Length", "0").call()
+            }
+            .map_err(|e| JatelindoError::Other(format!("ureq request failed: {}", e)))?;
+
+            // Get response body as string first for better error messages
+            let body = response
+                .into_string()
+                .map_err(|e| JatelindoError::Other(format!("Failed to read response: {}", e)))?;
+
+            // Try to parse JSON
+            serde_json::from_str(&body)
+                .map_err(|e| JatelindoError::Other(format!("JSON parse error: {}. Response body: {}", e, body)))
+        })
+        .await
+        .map_err(|e| JatelindoError::Other(format!("Task join error: {}", e)))?
+    }
+
+    /// Helper method to make GET requests with ureq (preserves exact header casing)
+    async fn ureq_get_json<T: serde::de::DeserializeOwned + Send + 'static>(
+        url: String,
+        api_key: String,
+        headers: Vec<(&'static str, String)>,
+    ) -> Result<T> {
+        tokio::task::spawn_blocking(move || {
+            let mut request = ureq::get(&url).set("APIKey", &api_key);
+            
+            // Add additional headers
+            for (key, value) in headers {
+                request = request.set(key, &value);
+            }
+            
+            let response = request
+                .call()
+                .map_err(|e| JatelindoError::Other(format!("ureq request failed: {}", e)))?;
+
+            // Get response body as string first for better error messages
+            let body = response
+                .into_string()
+                .map_err(|e| JatelindoError::Other(format!("Failed to read response: {}", e)))?;
+
+            // Try to parse JSON
+            serde_json::from_str(&body)
+                .map_err(|e| JatelindoError::Other(format!("JSON parse error: {}. Response body: {}", e, body)))
+        })
+        .await
+        .map_err(|e| JatelindoError::Other(format!("Task join error: {}", e)))?
+    }
+
     /// Helper to ensure we have a valid session token
     fn ensure_authenticated(&self) -> Result<&SessionToken> {
         self.session_token
@@ -118,24 +203,26 @@ impl JatelindoClient {
     /// Balance inquiry - check account balance
     pub async fn balance_inquiry(&self) -> Result<BalanceInquiryResponse> {
         let token = self.ensure_authenticated()?;
-        let url = self.config.endpoint(endpoints::BALANCE_INQUIRY)?;
+        let url = self.config.endpoint(endpoints::BALANCE_INQUIRY)?.to_string();
 
-        // Generate RequestAuth with token parameter
+        // Generate RequestAuth with APIKey and token (from Postman collection)
         let mut params = BTreeMap::new();
+        params.insert("APIKey".to_string(), self.credentials.api_key.clone());
         params.insert("token".to_string(), token.token.clone());
         let request_auth = self.generate_request_auth(&params)?;
 
-        let response = self
-            .http_client
-            .post(url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("APIKey", &self.credentials.api_key)
-            .header("RequestAuth", request_auth)
-            .header("Authorization", token.bearer_token())
-            .send()
-            .await?;
+        let headers = vec![
+            ("RequestAuth", request_auth),
+            ("Authorization", token.bearer_token()),
+        ];
 
-        let balance_response: BalanceInquiryResponse = response.json().await?;
+        let balance_response: BalanceInquiryResponse = Self::ureq_post_json(
+            url,
+            self.credentials.api_key.clone(),
+            headers,
+            None, // No form data
+        )
+        .await?;
 
         if !balance_response.is_success() {
             return Err(JatelindoError::ApiError {
@@ -154,19 +241,23 @@ impl JatelindoClient {
         request: TransactionHistoryRequest,
     ) -> Result<TransactionHistoryResponse> {
         let token = self.ensure_authenticated()?;
-        let url = self.config.endpoint(endpoints::TRANSACTION_HISTORY)?;
+        let url = self.config.endpoint(endpoints::TRANSACTION_HISTORY)?.to_string();
 
-        let response = self
-            .http_client
-            .post(url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("APIKey", &self.credentials.api_key)
-            .header("Authorization", token.bearer_token())
-            .form(&request)
-            .send()
-            .await?;
+        // Serialize request to URL-encoded form data
+        let form_data = serde_urlencoded::to_string(&request)
+            .map_err(|e| JatelindoError::Other(format!("Form encoding error: {}", e)))?;
 
-        let history_response: TransactionHistoryResponse = response.json().await?;
+        let headers = vec![
+            ("Authorization", token.bearer_token()),
+        ];
+
+        let history_response: TransactionHistoryResponse = Self::ureq_post_json(
+            url,
+            self.credentials.api_key.clone(),
+            headers,
+            Some(form_data),
+        )
+        .await?;
 
         if !history_response.is_success() {
             return Err(JatelindoError::ApiError {
@@ -182,12 +273,13 @@ impl JatelindoClient {
     /// Inquiry - check destination account before transfer
     pub async fn inquiry(&self, request: InquiryRequest) -> Result<InquiryResponse> {
         let token = self.ensure_authenticated()?;
-        let url = self.config.endpoint(endpoints::INQUIRY)?;
+        let url = self.config.endpoint(endpoints::INQUIRY)?.to_string();
 
-        // Build params for RequestAuth (alphabetically ordered)
+        // Build params for RequestAuth (alphabetically ordered) - includes form params + APIKey + token
         let mut params = BTreeMap::new();
         params.insert("accountNo".to_string(), request.account_no.clone());
         params.insert("amount".to_string(), request.amount.to_string());
+        params.insert("APIKey".to_string(), self.credentials.api_key.clone());
         params.insert("channelId".to_string(), request.channel_id.to_string());
         if let Some(desc) = &request.description {
             params.insert("description".to_string(), desc.clone());
@@ -199,20 +291,32 @@ impl JatelindoClient {
         params.insert("phoneNo".to_string(), request.phone_no.clone());
         params.insert("token".to_string(), token.token.clone());
 
+        // Debug: print RequestAuth string
+        let mut auth_string = format!("secret={}", self.credentials.hashed_secret());
+        for (key, value) in params.iter() {
+            auth_string.push_str(&format!("/{}={}", key, value));
+        }
+        eprintln!("DEBUG Inquiry RequestAuth string: {}", auth_string);
+
         let request_auth = self.generate_request_auth(&params)?;
+        eprintln!("DEBUG Inquiry RequestAuth hash: {}", request_auth);
 
-        let response = self
-            .http_client
-            .post(url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("APIKey", &self.credentials.api_key)
-            .header("RequestAuth", request_auth)
-            .header("Authorization", token.bearer_token())
-            .form(&request)
-            .send()
-            .await?;
+        // Serialize request to URL-encoded form data
+        let form_data = serde_urlencoded::to_string(&request)
+            .map_err(|e| JatelindoError::Other(format!("Form encoding error: {}", e)))?;
 
-        let inquiry_response: InquiryResponse = response.json().await?;
+        let headers = vec![
+            ("RequestAuth", request_auth),
+            ("Authorization", token.bearer_token()),
+        ];
+
+        let inquiry_response: InquiryResponse = Self::ureq_post_json(
+            url,
+            self.credentials.api_key.clone(),
+            headers,
+            Some(form_data),
+        )
+        .await?;
 
         if !inquiry_response.is_success() {
             return Err(JatelindoError::ApiError {
@@ -231,12 +335,13 @@ impl JatelindoClient {
         request: SingleTransferRequest,
     ) -> Result<SingleTransferResponse> {
         let token = self.ensure_authenticated()?;
-        let url = self.config.endpoint(endpoints::SINGLE_TRANSFER)?;
+        let url = self.config.endpoint(endpoints::SINGLE_TRANSFER)?.to_string();
 
-        // Build params for RequestAuth (alphabetically ordered)
+        // Build params for RequestAuth (alphabetically ordered) - includes form params + APIKey + token
         let mut params = BTreeMap::new();
         params.insert("accountNo".to_string(), request.account_no.clone());
         params.insert("amount".to_string(), request.amount.to_string());
+        params.insert("APIKey".to_string(), self.credentials.api_key.clone());
         params.insert("channelId".to_string(), request.channel_id.to_string());
         if let Some(desc) = &request.description {
             params.insert("description".to_string(), desc.clone());
@@ -251,18 +356,22 @@ impl JatelindoClient {
 
         let request_auth = self.generate_request_auth(&params)?;
 
-        let response = self
-            .http_client
-            .post(url)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("APIKey", &self.credentials.api_key)
-            .header("RequestAuth", request_auth)
-            .header("Authorization", token.bearer_token())
-            .form(&request)
-            .send()
-            .await?;
+        // Serialize request to URL-encoded form data
+        let form_data = serde_urlencoded::to_string(&request)
+            .map_err(|e| JatelindoError::Other(format!("Form encoding error: {}", e)))?;
 
-        let transfer_response: SingleTransferResponse = response.json().await?;
+        let headers = vec![
+            ("RequestAuth", request_auth),
+            ("Authorization", token.bearer_token()),
+        ];
+
+        let transfer_response: SingleTransferResponse = Self::ureq_post_json(
+            url,
+            self.credentials.api_key.clone(),
+            headers,
+            Some(form_data),
+        )
+        .await?;
 
         // Accept both A00 (processed) and A01 (requested) as success
         if !transfer_response.is_success() {
@@ -284,24 +393,30 @@ impl JatelindoClient {
         let token = self.ensure_authenticated()?;
         let url = self.config.endpoint(endpoints::TRANSACTION_STATUS)?;
 
-        // Build params for RequestAuth
+        // Build params for RequestAuth - includes APIKey + token + traceNumber
         let mut params = BTreeMap::new();
+        params.insert("APIKey".to_string(), self.credentials.api_key.clone());
         params.insert("token".to_string(), token.token.clone());
         params.insert("traceNumber".to_string(), request.trace_number.clone());
 
         let request_auth = self.generate_request_auth(&params)?;
 
-        let response = self
-            .http_client
-            .get(url)
-            .header("APIKey", &self.credentials.api_key)
-            .header("RequestAuth", request_auth)
-            .header("Authorization", token.bearer_token())
-            .query(&request)
-            .send()
-            .await?;
+        // Serialize request to URL-encoded form data
+        let form_data = serde_urlencoded::to_string(&request)
+            .map_err(|e| JatelindoError::Other(format!("Form encoding error: {}", e)))?;
 
-        let status_response: TransactionStatusResponse = response.json().await?;
+        let headers = vec![
+            ("RequestAuth", request_auth),
+            ("Authorization", token.bearer_token()),
+        ];
+
+        let status_response: TransactionStatusResponse = Self::ureq_post_json(
+            url.to_string(),
+            self.credentials.api_key.clone(),
+            headers,
+            Some(form_data),
+        )
+        .await?;
 
         if !status_response.is_success() {
             return Err(JatelindoError::ApiError {

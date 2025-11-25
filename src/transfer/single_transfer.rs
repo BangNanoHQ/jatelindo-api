@@ -76,8 +76,8 @@ pub struct DisbursementData {
     pub source_account: SourceAccount,
     #[serde(rename = "destinationAccount")]
     pub destination_account: DestinationAccount,
-    #[serde(rename = "customerAdmin")]
-    pub customer_admin: String,
+    #[serde(rename = "customerAdmin", skip_serializing_if = "Option::is_none")]
+    pub customer_admin: Option<String>,
 }
 
 /// Source account information

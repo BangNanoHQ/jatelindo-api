@@ -8,12 +8,12 @@
 
 use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient};
 use std::env;
-use dotenvy::dotenv;
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Account Inquiry Example ===\n");
 
@@ -34,14 +34,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Step 2: Inquiry
     println!("Step 2: Performing account inquiry...\n");
     
-    // Create inquiry request
-    // Replace these values with actual test data
+    // Create inquiry request using valid test account from docs
+    // Test account: Mandiri 1250010399080 (Lionel Messi)
     let inquiry_request = InquiryRequest::new(
-        "1234567890".to_string(),      // Account number to check
-        100000,                         // Amount (in IDR)
-        4,                              // Channel ID (4 = BCA, see README for full list)
+        "1250010399080".to_string(),    // Valid Mandiri test account
+        50000,                          // Amount (in IDR)
+        3,                              // Channel ID (3 = Mandiri)
         "08123456789".to_string(),      // Phone number
-        "John Doe".to_string(),         // Name
+        "Test User".to_string(),        // Name
     )
     .with_description("Test inquiry".to_string())
     .with_email("test@example.com".to_string());
@@ -69,7 +69,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  │ Account Holder: {}", response.inquiry_info.account_name);
             println!("  │ Account Number: {}", response.inquiry_info.account_no);
             println!("  │ Bank: {}", response.inquiry_info.bank_name);
-            println!("  │ Admin Fee: IDR {}", response.inquiry_info.customer_admin);
+            if let Some(admin) = &response.inquiry_info.customer_admin {
+                println!("  │ Admin Fee: IDR {}", admin);
+            }
             println!("  └─────────────────────────────────────────");
             
             println!("\n📝 Reference ID: {}", response.reference_id);

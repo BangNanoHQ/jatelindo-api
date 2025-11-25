@@ -16,8 +16,8 @@ use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Complete Flow Example ===\n");
 
@@ -36,25 +36,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     client.login().await?;
     println!("✅ Logged in\n");
 
-    // Step 2: Check Balance
+    // Step 2: Check Balance (may fail with test credentials)
     println!("Step 2: Check Balance");
-    let balance = client.balance_inquiry().await?;
-    if let Some(data) = balance.balance_data() {
-        println!("✅ Balance: {}\n", data.account_balance);
+    match client.balance_inquiry().await {
+        Ok(balance) => {
+            if let Some(data) = balance.balance_data() {
+                println!("✅ Balance: {}\n", data.account_balance);
+            }
+        }
+        Err(e) => {
+            println!("⚠️  Balance inquiry not available (this is normal for test credentials)");
+            println!("   Error: {}\n", e);
+        }
     }
 
-    // Step 3: Inquiry
+    // Step 3: Inquiry (using test account from docs)
     println!("Step 3: Verify Destination Account");
     let inquiry = InquiryRequest::new(
-        "1234567890".to_string(),
+        "1250010399080".to_string(), // Valid Mandiri test account
         50000,
-        4,
+        3, // Channel 3 = Mandiri (from Postman collection)
         "08123456789".to_string(),
         "Test User".to_string(),
     );
     
-    let inquiry_result = client.inquiry(inquiry).await?;
-    println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
+    match client.inquiry(inquiry).await {
+        Ok(inquiry_result) => {
+            println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
+        }
+        Err(e) => {
+            println!("⚠️  Inquiry failed (this may be normal for test accounts)");
+            println!("   Error: {}\n", e);
+        }
+    }
 
     println!("🛑 Transfer disabled for safety. See example 05 to enable.\n");
 

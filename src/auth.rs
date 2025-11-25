@@ -43,15 +43,19 @@ impl Credentials {
 /// Generate RequestAuth header value using SHA256
 /// 
 /// Format: SHA256(secret=[HASHED_SECRET]/[PARAM_1]=[VALUE_1]/[PARAM_2]=[VALUE_2]/...)
-/// Parameters must be in alphabetical order
+/// Parameters must be in case-insensitive alphabetical order
 pub fn generate_request_auth(
     hashed_secret: &str,
     params: &BTreeMap<String, String>,
 ) -> Result<String> {
+    // Sort parameters by case-insensitive alphabetical order
+    let mut sorted_params: Vec<(&String, &String)> = params.iter().collect();
+    sorted_params.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    
     // Build the string to hash
     let mut auth_string = format!("secret={}", hashed_secret);
     
-    for (key, value) in params.iter() {
+    for (key, value) in sorted_params {
         auth_string.push_str(&format!("/{}={}", key, value));
     }
 
@@ -112,14 +116,29 @@ mod tests {
 
     #[test]
     fn test_request_auth_generation() {
+        // Test with the exact example from the documentation
         let hashed_secret = "caa022e1fddf372d728e317a42f264db";
         let mut params = BTreeMap::new();
         params.insert("amount".to_string(), "43000".to_string());
         params.insert("description".to_string(), "IPLRT003".to_string());
+        params.insert("fullpayment".to_string(), "false".to_string());
         params.insert("name".to_string(), "Arie".to_string());
+        params.insert("referenceNumber".to_string(), "12345678".to_string());
+        params.insert("persistent".to_string(), "true".to_string());
+        params.insert("token".to_string(), "eyJhbGciOiJIUzI1NiJ9.eyJzdWliOiJBdXRob3JpemF0aW9uliwiaXNzIjoiSIBBliwiZXhwIjoxNTU2MDkxNzczLCJqdGkiOiIxMTEyMTQzIn0.AsrpFzm0-34yvC0BNCJGg-J57ziVA5fAHn7f8_X7aAw".to_string());
+        
+        // Build the string to see what we're hashing
+        let mut auth_string = format!("secret={}", hashed_secret);
+        for (key, value) in params.iter() {
+            auth_string.push_str(&format!("/{}={}", key, value));
+        }
+        println!("Auth string: {}", auth_string);
         
         let request_auth = generate_request_auth(hashed_secret, &params).unwrap();
-        // The result should be a valid SHA256 hash (64 hex characters)
-        assert_eq!(request_auth.len(), 64);
+        println!("Generated hash: {}", request_auth);
+        
+        // Expected result from documentation
+        println!("Expected hash:  6c5c8232f4777a96ebc9961e61b5893be7ab30b9c736ae095365974d884ec108");
+        assert_eq!(request_auth, "6c5c8232f4777a96ebc9961e61b5893be7ab30b9c736ae095365974d884ec108");
     }
 }

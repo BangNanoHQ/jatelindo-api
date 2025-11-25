@@ -12,8 +12,8 @@ use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Transaction Status Example ===\n");
 
@@ -34,20 +34,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Step 2: Check Transaction Status
     println!("Step 2: Checking transaction status...\n");
     
-    // Replace with your actual trace number
-    let trace_number = env::var("TRACE_NUMBER")
-        .unwrap_or_else(|_| "YOUR_TRACE_NUMBER_HERE".to_string());
-    
-    if trace_number == "YOUR_TRACE_NUMBER_HERE" {
-        println!("⚠️  Please set the TRACE_NUMBER environment variable:");
-        println!("   export TRACE_NUMBER=\"your_actual_trace_number\"");
-        println!("\nOr modify this example file to hardcode your trace number.\n");
-        return Ok(());
-    }
-    
-    let status_request = TransactionStatusRequest::new(trace_number.clone());
+    // Replace this with the actual trace number from your transfer
+    // You get this from the SingleTransferResponse after executing a transfer
+    let trace_number = "1764053407"; // Example from our test transfer
     
     println!("Checking status for trace number: {}\n", trace_number);
+    println!("💡 Tip: Replace the trace_number variable above with your actual trace number\n");
+    
+    let status_request = TransactionStatusRequest::new(trace_number.to_string());
     
     match client.transaction_status(status_request).await {
         Ok(response) => {

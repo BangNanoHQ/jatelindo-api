@@ -70,8 +70,8 @@ pub struct InquiryInfo {
     pub account_no: String,
     #[serde(rename = "bankName")]
     pub bank_name: String,
-    #[serde(rename = "customerAdmin")]
-    pub customer_admin: String,
+    #[serde(rename = "customerAdmin", skip_serializing_if = "Option::is_none")]
+    pub customer_admin: Option<String>,
 }
 
 impl InquiryResponse {

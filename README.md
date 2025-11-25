@@ -5,15 +5,16 @@ A Rust client library for the Jatelindo Transfer Service API, providing a type-s
 ## Features
 
 - ✅ **Type-safe API** - Strongly typed request/response models
-- ✅ **Async/await support** - Built on tokio and reqwest
+- ✅ **Async/await support** - Built on tokio and ureq
 - ✅ **Comprehensive error handling** - Detailed error types for all scenarios
 - ✅ **Authentication management** - Automatic session token handling
 - ✅ **Security** - Built-in MD5 and SHA256 hashing for API security
+- ✅ **Header case sensitivity** - Handles exact `APIKey` header casing
 - ✅ **All endpoints supported**:
   - Login / Session Management
   - Balance Inquiry
   - Transaction History
-  - Account Inquiry
+  - Account Inquiry (required before transfer)
   - Single Transfer
   - Transaction Status
 
@@ -79,27 +80,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let balance = client.balance_inquiry().await?;
     println!("Balance: {:?}", balance.balance_data());
 
-    // Inquiry before transfer
+    // Inquiry before transfer (REQUIRED!)
     let inquiry_request = InquiryRequest::new(
-        "1234567890".to_string(),  // account number
-        100000,                     // amount
-        4,                          // channel ID (BCA)
-        "08123456789".to_string(),  // phone number
-        "John Doe".to_string(),     // name
-    )
-    .with_description("Payment for invoice".to_string());
+        "1250010399080".to_string(),  // account number
+        10000,                         // amount
+        3,                             // channel ID (3 = Mandiri)
+        "08123456789".to_string(),     // phone number
+        "Lionel Messi".to_string(),    // name
+    );
 
     let inquiry_response = client.inquiry(inquiry_request).await?;
-    println!("Account name: {}", inquiry_response.inquiry_info.account_name);
+    println!("Account verified: {}", inquiry_response.inquiry_info.account_name);
 
-    // Execute transfer
+    // Execute transfer using exact name from inquiry
+    let trace_number = format!("{}", chrono::Utc::now().timestamp()); // Numeric only!
     let transfer_request = SingleTransferRequest::new(
-        "1234567890".to_string(),
-        "TRACE123456789".to_string(), // unique trace number
-        100000,
-        4,
+        "1250010399080".to_string(),
+        trace_number.clone(),
+        10000,
+        3,
         "08123456789".to_string(),
-        "John Doe".to_string(),
+        inquiry_response.inquiry_info.account_name,  // Use exact name from inquiry
     );
 
     let transfer_response = client.single_transfer(transfer_request).await?;
@@ -331,6 +332,69 @@ This project is licensed under the MIT License.
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
+## Important Notes
+
+### Transfer Workflow
+
+⚠️ **CRITICAL**: You MUST perform an inquiry before executing a transfer, or you'll receive error T40 ("Transfer without inquiry").
+
+**Correct workflow:**
+```rust
+// 1. Login
+client.login().await?;
+
+// 2. Perform inquiry
+let inquiry = InquiryRequest::new(/* ... */);
+let inquiry_result = client.inquiry(inquiry).await?;
+
+// 3. Execute transfer using the EXACT name from inquiry
+let transfer = SingleTransferRequest::new(
+    account_no,
+    trace_number,
+    amount,
+    channel_id,
+    phone,
+    inquiry_result.inquiry_info.account_name,  // ← Use exact name!
+);
+client.single_transfer(transfer).await?;
+```
+
+### Trace Number Requirements
+
+Trace numbers must be:
+- **Numeric only** (no letters or special characters)
+- **Maximum 19 digits**
+- **Unique** for each transaction
+
+```rust
+// ✅ Good
+let trace_number = format!("{}", chrono::Utc::now().timestamp());
+
+// ❌ Bad - contains letters
+let trace_number = format!("TRACE{}", chrono::Utc::now().timestamp());
+```
+
+### Common Error Codes
+
+| Code | Message | Solution |
+|------|---------|----------|
+| L21 | INVALID_SIGNATURE | Fixed in client - signature calculation is correct |
+| T40 | Transfer without inquiry | Perform inquiry() before single_transfer() |
+| T40 | Beneficiary name not same | Use exact name from inquiry result |
+| P14 | Invalid trace number | Use numeric-only trace numbers (max 19 digits) |
+| S14 | Invalid account | Account number doesn't exist |
+| A14 | Invalid credential | Check API credentials |
+
+### Test Accounts (Sandbox)
+
+| Bank | Account Number | Name | Channel ID |
+|------|----------------|------|------------|
+| Mandiri | 1250010399080 | Lionel Messi | 3 |
+| BCA | 7890654041 | Lionel Messi | 4 |
+| BNI | 0449544599 | - | 5 |
+
 ## Documentation
 
-For detailed API documentation, see the [official API documentation](docs/TRANSFER_API.md).
+- [Getting Started Guide](GETTING_STARTED.md) - Step-by-step tutorial
+- [API Documentation](docs/TRANSFER_API.md) - Official API reference
+- [Examples](examples/) - Working code examples

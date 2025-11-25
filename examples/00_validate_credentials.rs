@@ -13,8 +13,8 @@ use std::env;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenvy::dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("╔═══════════════════════════════════════════════════════════╗");
     println!("║   Jatelindo API - Credential Validation Script           ║");
@@ -121,7 +121,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("   Account Holder: {}", response.inquiry_info.account_name);
             println!("   Bank: {}", response.inquiry_info.bank_name);
             println!("   Account Number: {}", response.inquiry_info.account_no);
-            println!("   Admin Fee: IDR {}", response.inquiry_info.customer_admin);
+            if let Some(admin) = &response.inquiry_info.customer_admin {
+                println!("   Admin Fee: IDR {}", admin);
+            }
             println!("   Reference ID: {}", response.reference_id);
         }
         Err(e) => {
@@ -150,7 +152,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("   Account Holder: {}", response.inquiry_info.account_name);
             println!("   Bank: {}", response.inquiry_info.bank_name);
             println!("   Account Number: {}", response.inquiry_info.account_no);
-            println!("   Admin Fee: IDR {}", response.inquiry_info.customer_admin);
+            if let Some(admin) = &response.inquiry_info.customer_admin {
+                println!("   Admin Fee: IDR {}", admin);
+            }
         }
         Err(e) => {
             println!("❌ INQUIRY FAILED: {}", e);

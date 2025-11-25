@@ -7,12 +7,12 @@
 
 use jatelindo_api::{Credentials, JatelindoClient, TransactionHistoryRequest};
 use std::env;
-use dotenvy::dotenv;
+use dotenvy;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if it exists
-    let _ = dotenv();
+    // Load .env.dev file for safety (development credentials only)
+    let _ = dotenvy::from_filename(".env.dev");
     
     println!("=== Jatelindo API - Transaction History Example ===\n");
 

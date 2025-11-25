@@ -55,22 +55,22 @@ impl Config {
 /// API Endpoints
 pub mod endpoints {
     /// Login endpoint
-    pub const LOGIN: &str = "/Api/Host/Transfer/Session/Login";
+    pub const LOGIN: &str = "Host/Transfer/Session/Login";
     
     /// Balance inquiry endpoint
-    pub const BALANCE_INQUIRY: &str = "/Api/Host/Transfer/Account/BalanceInquiry";
+    pub const BALANCE_INQUIRY: &str = "Host/Transfer/Account/BalanceInquiry";
     
     /// Transaction history endpoint
-    pub const TRANSACTION_HISTORY: &str = "/Api/Host/Transfer/Account/TransactionHistory";
+    pub const TRANSACTION_HISTORY: &str = "Host/Transfer/Account/TransactionHistory";
     
     /// Inquiry endpoint
-    pub const INQUIRY: &str = "/Api/Host/Transfer/Transaction/Inquiry";
+    pub const INQUIRY: &str = "Host/Transfer/Transaction/Inquiry";
     
     /// Single transfer endpoint
-    pub const SINGLE_TRANSFER: &str = "/Api/Host/Transfer/Transaction/SingleTransfer";
+    pub const SINGLE_TRANSFER: &str = "Host/Transfer/Transaction/SingleTransfer";
     
     /// Transaction status endpoint
-    pub const TRANSACTION_STATUS: &str = "/Api/Host/Transfer/Transaction/Status";
+    pub const TRANSACTION_STATUS: &str = "Host/Transfer/Transaction/Status";
 }
 
 #[cfg(test)]
@@ -90,6 +90,6 @@ mod tests {
     fn test_endpoint_building() {
         let config = Config::development().unwrap();
         let endpoint = config.endpoint(endpoints::LOGIN).unwrap();
-        assert!(endpoint.as_str().contains("/Api/Host/Transfer/Session/Login"));
+        assert!(endpoint.as_str().contains("Host/Transfer/Session/Login"));
     }
 }
