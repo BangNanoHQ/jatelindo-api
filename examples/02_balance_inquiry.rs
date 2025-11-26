@@ -25,17 +25,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Logging in...");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Login successful\n");
 
     // Step 2: Check Balance
     println!("Step 2: Checking account balance...\n");
     
-    match client.balance_inquiry().await {
+    match client.balance_inquiry(&token).await {
         Ok(response) => {
             println!("✅ Balance inquiry successful!");
             

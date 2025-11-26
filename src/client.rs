@@ -1,4 +1,4 @@
-use crate::auth::{generate_request_auth, Credentials, SessionToken};
+use crate::auth::{generate_request_auth, Credentials};
 use crate::config::{endpoints, Config};
 use crate::error::{JatelindoError, Result};
 use crate::transfer::*;
@@ -7,12 +7,30 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 /// Main client for interacting with the Jatelindo Transfer API
+/// 
+/// This client is fully stateless - it does not store session tokens.
+/// The consumer is responsible for managing tokens (e.g., in Postgres, Redis, or memory).
+/// 
+/// Typical usage:
+/// ```rust
+/// let client = JatelindoClient::development(credentials)?;
+/// 
+/// // Login returns a token string
+/// let token = client.login().await?;
+/// 
+/// // Store token however you want (DB, cache, etc.)
+/// save_token_to_db(&token).await?;
+/// 
+/// // Use token for operations
+/// let balance = client.balance_inquiry(&token).await?;
+/// let inquiry = client.inquiry(&token, request).await?;
+/// let transfer = client.single_transfer(&token, request).await?;
+/// ```
 #[derive(Debug, Clone)]
 pub struct JatelindoClient {
     config: Config,
     credentials: Credentials,
     http_client: HttpClient,
-    session_token: Option<SessionToken>,
 }
 
 impl JatelindoClient {
@@ -27,7 +45,6 @@ impl JatelindoClient {
             config,
             credentials,
             http_client,
-            session_token: None,
         })
     }
 
@@ -52,7 +69,6 @@ impl JatelindoClient {
             config,
             credentials,
             http_client,
-            session_token: None,
         })
     }
 
@@ -62,20 +78,16 @@ impl JatelindoClient {
         Self::new(config, credentials)
     }
 
-    /// Get the current session token
-    pub fn session_token(&self) -> Option<&SessionToken> {
-        self.session_token.as_ref()
-    }
-
-    /// Set the session token manually
-    pub fn set_session_token(&mut self, token: SessionToken) {
-        self.session_token = Some(token);
-    }
-
-    /// Login to get a session token
+    /// Login and return a session token string
+    /// 
+    /// The token is NOT stored in the client. The caller is responsible for
+    /// storing and managing the token (e.g., in a database, cache, or memory).
+    /// 
+    /// Token is valid for approximately 15 minutes.
+    /// 
     /// Uses ureq instead of reqwest because the server requires exact header casing (APIKey)
-    /// which reqwest cannot provide due to its internal header normalization
-    pub async fn login(&mut self) -> Result<LoginResponse> {
+    /// which reqwest cannot provide due to its internal header normalization.
+    pub async fn login(&self) -> Result<String> {
         let url = self.config.endpoint(endpoints::LOGIN)?;
         let url_string = url.to_string();
         let api_key = self.credentials.api_key.clone();
@@ -110,12 +122,10 @@ impl JatelindoClient {
             });
         }
 
-        // Store the session token
-        if let Some(token) = login_response.token() {
-            self.session_token = Some(SessionToken::new(token));
-        }
-
-        Ok(login_response)
+        // Return just the token string
+        login_response.token()
+            .ok_or_else(|| JatelindoError::Other("Login response missing token".to_string()))
+            .map(|s| s.to_string())
     }
 
     /// Helper to generate RequestAuth header
@@ -193,27 +203,21 @@ impl JatelindoClient {
         .map_err(|e| JatelindoError::Other(format!("Task join error: {}", e)))?
     }
 
-    /// Helper to ensure we have a valid session token
-    fn ensure_authenticated(&self) -> Result<&SessionToken> {
-        self.session_token
-            .as_ref()
-            .ok_or_else(|| JatelindoError::AuthenticationError("Not logged in. Call login() first.".to_string()))
-    }
-
     /// Balance inquiry - check account balance
-    pub async fn balance_inquiry(&self) -> Result<BalanceInquiryResponse> {
-        let token = self.ensure_authenticated()?;
+    /// 
+    /// Requires a valid session token obtained from `login()`.
+    pub async fn balance_inquiry(&self, token: &str) -> Result<BalanceInquiryResponse> {
         let url = self.config.endpoint(endpoints::BALANCE_INQUIRY)?.to_string();
 
         // Generate RequestAuth with APIKey and token (from Postman collection)
         let mut params = BTreeMap::new();
         params.insert("APIKey".to_string(), self.credentials.api_key.clone());
-        params.insert("token".to_string(), token.token.clone());
+        params.insert("token".to_string(), token.to_string());
         let request_auth = self.generate_request_auth(&params)?;
 
         let headers = vec![
             ("RequestAuth", request_auth),
-            ("Authorization", token.bearer_token()),
+            ("Authorization", format!("Bearer {}", token)),
         ];
 
         let balance_response: BalanceInquiryResponse = Self::ureq_post_json(
@@ -236,11 +240,13 @@ impl JatelindoClient {
     }
 
     /// Transaction history - get transaction history for a date range
+    /// 
+    /// Requires a valid session token obtained from `login()`.
     pub async fn transaction_history(
         &self,
+        token: &str,
         request: TransactionHistoryRequest,
     ) -> Result<TransactionHistoryResponse> {
-        let token = self.ensure_authenticated()?;
         let url = self.config.endpoint(endpoints::TRANSACTION_HISTORY)?.to_string();
 
         // Serialize request to URL-encoded form data
@@ -248,7 +254,7 @@ impl JatelindoClient {
             .map_err(|e| JatelindoError::Other(format!("Form encoding error: {}", e)))?;
 
         let headers = vec![
-            ("Authorization", token.bearer_token()),
+            ("Authorization", format!("Bearer {}", token)),
         ];
 
         let history_response: TransactionHistoryResponse = Self::ureq_post_json(
@@ -271,8 +277,9 @@ impl JatelindoClient {
     }
 
     /// Inquiry - check destination account before transfer
-    pub async fn inquiry(&self, request: InquiryRequest) -> Result<InquiryResponse> {
-        let token = self.ensure_authenticated()?;
+    /// 
+    /// Requires a valid session token obtained from `login()`.
+    pub async fn inquiry(&self, token: &str, request: InquiryRequest) -> Result<InquiryResponse> {
         let url = self.config.endpoint(endpoints::INQUIRY)?.to_string();
 
         // Build params for RequestAuth (alphabetically ordered) - includes form params + APIKey + token
@@ -289,7 +296,7 @@ impl JatelindoClient {
         }
         params.insert("name".to_string(), request.name.clone());
         params.insert("phoneNo".to_string(), request.phone_no.clone());
-        params.insert("token".to_string(), token.token.clone());
+        params.insert("token".to_string(), token.to_string());
 
         // Debug: print RequestAuth string
         let mut auth_string = format!("secret={}", self.credentials.hashed_secret());
@@ -307,7 +314,7 @@ impl JatelindoClient {
 
         let headers = vec![
             ("RequestAuth", request_auth),
-            ("Authorization", token.bearer_token()),
+            ("Authorization", format!("Bearer {}", token)),
         ];
 
         let inquiry_response: InquiryResponse = Self::ureq_post_json(
@@ -330,11 +337,14 @@ impl JatelindoClient {
     }
 
     /// Single transfer - execute a transfer to a single destination
+    /// 
+    /// Requires a valid session token obtained from `login()`.
+    /// IMPORTANT: You must call `inquiry()` before calling this method.
     pub async fn single_transfer(
         &self,
+        token: &str,
         request: SingleTransferRequest,
     ) -> Result<SingleTransferResponse> {
-        let token = self.ensure_authenticated()?;
         let url = self.config.endpoint(endpoints::SINGLE_TRANSFER)?.to_string();
 
         // Build params for RequestAuth (alphabetically ordered) - includes form params + APIKey + token
@@ -351,7 +361,7 @@ impl JatelindoClient {
         }
         params.insert("name".to_string(), request.name.clone());
         params.insert("phoneNo".to_string(), request.phone_no.clone());
-        params.insert("token".to_string(), token.token.clone());
+        params.insert("token".to_string(), token.to_string());
         params.insert("traceNumber".to_string(), request.trace_number.clone());
 
         let request_auth = self.generate_request_auth(&params)?;
@@ -362,7 +372,7 @@ impl JatelindoClient {
 
         let headers = vec![
             ("RequestAuth", request_auth),
-            ("Authorization", token.bearer_token()),
+            ("Authorization", format!("Bearer {}", token)),
         ];
 
         let transfer_response: SingleTransferResponse = Self::ureq_post_json(
@@ -386,17 +396,19 @@ impl JatelindoClient {
     }
 
     /// Transaction status - check the status of a transaction
+    /// 
+    /// Requires a valid session token obtained from `login()`.
     pub async fn transaction_status(
         &self,
+        token: &str,
         request: TransactionStatusRequest,
     ) -> Result<TransactionStatusResponse> {
-        let token = self.ensure_authenticated()?;
         let url = self.config.endpoint(endpoints::TRANSACTION_STATUS)?;
 
         // Build params for RequestAuth - includes APIKey + token + traceNumber
         let mut params = BTreeMap::new();
         params.insert("APIKey".to_string(), self.credentials.api_key.clone());
-        params.insert("token".to_string(), token.token.clone());
+        params.insert("token".to_string(), token.to_string());
         params.insert("traceNumber".to_string(), request.trace_number.clone());
 
         let request_auth = self.generate_request_auth(&params)?;
@@ -407,7 +419,7 @@ impl JatelindoClient {
 
         let headers = vec![
             ("RequestAuth", request_auth),
-            ("Authorization", token.bearer_token()),
+            ("Authorization", format!("Bearer {}", token)),
         ];
 
         let status_response: TransactionStatusResponse = Self::ureq_post_json(

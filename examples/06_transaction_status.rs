@@ -24,11 +24,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Logging in...");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Login successful\n");
 
     // Step 2: Check Transaction Status
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     let status_request = TransactionStatusRequest::new(trace_number.to_string());
     
-    match client.transaction_status(status_request).await {
+    match client.transaction_status(&token, status_request).await {
         Ok(response) => {
             println!("✅ Status check successful!");
             

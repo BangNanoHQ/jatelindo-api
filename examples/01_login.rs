@@ -24,28 +24,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     println!("Creating client for development environment...");
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     println!("Attempting login...\n");
     
     match client.login().await {
-        Ok(response) => {
+        Ok(token) => {
             println!("✅ Login successful!");
             
-            if let Some(token) = response.token() {
-                println!("\nSession Token (first 50 chars):");
-                println!("  {}", &token[..token.len().min(50)]);
-                if token.len() > 50 {
-                    println!("  ... ({} more characters)", token.len() - 50);
-                }
+            println!("\nSession Token (first 50 chars):");
+            println!("  {}", &token[..token.len().min(50)]);
+            if token.len() > 50 {
+                println!("  ... ({} more characters)", token.len() - 50);
             }
             
-            println!("\nResponse Status:");
-            println!("  Code: {}", response.status.response_code);
-            println!("  Message: {}", response.status.message);
-            println!("  Description: {}", response.status.description);
-            
-            println!("\n✅ Token is now stored in the client and will be used for subsequent API calls");
+            println!("\n💡 Token Management:");
+            println!("  - Token is valid for ~15 minutes");
+            println!("  - Store it in your database, cache, or memory");
+            println!("  - Pass it to other API methods as needed");
+            println!("  - Example: client.balance_inquiry(&token).await");
         }
         Err(e) => {
             println!("❌ Login failed!");

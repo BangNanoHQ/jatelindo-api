@@ -37,20 +37,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("   Username: devids");
     println!("   API Key: 534715a1-...666c\n");
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Test 1: Login
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     println!("Test 1: LOGIN");
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     
-    match client.login().await {
-        Ok(response) => {
+    let token = match client.login().await {
+        Ok(token) => {
             println!("✅ LOGIN SUCCESSFUL");
-            if let Some(token) = response.token() {
-                println!("   Token: {}...", &token[..50.min(token.len())]);
-            }
-            println!("   Status: {} - {}", response.status.response_code, response.status.message);
+            println!("   Token: {}...", &token[..50.min(token.len())]);
+            token
         }
         Err(e) => {
             println!("❌ LOGIN FAILED: {}", e);
@@ -67,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Test 2: BALANCE INQUIRY");
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     
-    match client.balance_inquiry().await {
+    match client.balance_inquiry(&token).await {
         Ok(response) => {
             println!("✅ BALANCE INQUIRY SUCCESSFUL");
             if let Some(data) = response.balance_data() {
@@ -91,7 +89,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "2024-12-31".to_string(),
     );
     
-    match client.transaction_history(history_request).await {
+    match client.transaction_history(&token, history_request).await {
         Ok(response) => {
             println!("✅ TRANSACTION HISTORY SUCCESSFUL");
             println!("   Found {} transaction(s)", response.transactions().len());
@@ -115,7 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_description("Test inquiry".to_string());
     
-    match client.inquiry(inquiry_mandiri).await {
+    match client.inquiry(&token, inquiry_mandiri).await {
         Ok(response) => {
             println!("✅ INQUIRY SUCCESSFUL");
             println!("   Account Holder: {}", response.inquiry_info.account_name);
@@ -146,7 +144,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_description("Test inquiry".to_string());
     
-    match client.inquiry(inquiry_bca).await {
+    match client.inquiry(&token, inquiry_bca).await {
         Ok(response) => {
             println!("✅ INQUIRY SUCCESSFUL");
             println!("   Account Holder: {}", response.inquiry_info.account_name);
@@ -174,7 +172,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Test User".to_string(),
     );
     
-    match client.inquiry(inquiry_invalid).await {
+    match client.inquiry(&token, inquiry_invalid).await {
         Ok(_) => {
             println!("⚠️  UNEXPECTED: Invalid account inquiry succeeded");
         }
@@ -197,7 +195,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Test User".to_string(),
     );
     
-    match client.inquiry(inquiry_below_limit).await {
+    match client.inquiry(&token, inquiry_below_limit).await {
         Ok(_) => {
             println!("⚠️  UNEXPECTED: Below-limit inquiry succeeded");
         }

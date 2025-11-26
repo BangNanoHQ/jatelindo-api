@@ -18,19 +18,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Create client for development environment
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     println!("=== Jatelindo Transfer API Example ===\n");
 
     // 1. Login
     println!("1. Logging in...");
-    let login_response = client.login().await?;
+    let token = client.login().await?;
     println!("   ✓ Login successful!");
-    println!("   Token: {}...\n", &login_response.token().unwrap()[..20]);
+    println!("   Token: {}...\n", &token[..20]);
 
     // 2. Check Balance
     println!("2. Checking balance...");
-    let balance = client.balance_inquiry().await?;
+    let balance = client.balance_inquiry(&token).await?;
     if let Some(data) = balance.balance_data() {
         println!("   ✓ Balance: {}", data.account_balance);
         println!("   Reserved: {}", data.reserved_amount);
@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "2024-12-31".to_string(),
     );
     
-    let history = client.transaction_history(history_request).await?;
+    let history = client.transaction_history(&token, history_request).await?;
     println!("   ✓ Found {} transactions", history.transactions().len());
     
     for (i, tx) in history.transactions().iter().take(3).enumerate() {
@@ -68,7 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .with_description("Test inquiry".to_string())
     .with_email("test@example.com".to_string());
 
-    match client.inquiry(inquiry_request).await {
+    match client.inquiry(&token, inquiry_request).await {
         Ok(inquiry_response) => {
             println!("   ✓ Inquiry successful!");
             println!("   Account Name: {}", inquiry_response.inquiry_info.account_name);

@@ -24,18 +24,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Logging in...");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Login successful\n");
 
-    // Step 2: Inquiry
+    // Step 2: Perform Inquiry
     println!("Step 2: Performing account inquiry...\n");
     
-    // Create inquiry request using valid test account from docs
-    // Test account: Mandiri 1250010399080 (Lionel Messi)
+    // Create inquiry request
     let inquiry_request = InquiryRequest::new(
         "1250010399080".to_string(),    // Valid Mandiri test account
         50000,                          // Amount (in IDR)
@@ -60,7 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!();
     
-    match client.inquiry(inquiry_request).await {
+    match client.inquiry(&token, inquiry_request).await {
         Ok(response) => {
             println!("✅ Inquiry successful!");
             

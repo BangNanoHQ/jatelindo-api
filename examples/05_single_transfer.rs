@@ -28,11 +28,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Logging in...");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Login successful\n");
 
     // Step 2: Inquiry (required before transfer)
@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Lionel Messi".to_string(),
     );
     
-    match client.inquiry(inquiry).await {
+    match client.inquiry(&token, inquiry).await {
         Ok(inquiry_result) => {
             println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
         }
@@ -90,7 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Execute the transfer (enabled for sandbox testing)
     println!("🚀 Executing transfer in sandbox environment...\n");
     
-    match client.single_transfer(transfer_request).await {
+    match client.single_transfer(&token, transfer_request).await {
         Ok(response) => {
             println!("✅ Transfer submitted!");
             

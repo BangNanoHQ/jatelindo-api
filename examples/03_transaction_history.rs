@@ -24,26 +24,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Logging in...");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Login successful\n");
 
     // Step 2: Get Transaction History
     println!("Step 2: Fetching transaction history...\n");
     
-    // Create request for the last 30 days
-    // Adjust these dates as needed (format: YYYY-MM-DD)
-    let request = TransactionHistoryRequest::new(
-        "2024-01-01".to_string(),
-        "2024-12-31".to_string(),
-    );
+    // Create request for last 30 days
+    let end_date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let start_date = (chrono::Utc::now() - chrono::Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
     
-    println!("Date range: {} to {}\n", request.from_date, request.to_date);
+    let request = TransactionHistoryRequest::new(start_date, end_date);
     
-    match client.transaction_history(request).await {
+    match client.transaction_history(&token, request).await {
         Ok(response) => {
             println!("✅ Transaction history retrieved!");
             

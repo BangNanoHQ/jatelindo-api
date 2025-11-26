@@ -29,16 +29,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let mut client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::development(credentials)?;
 
     // Step 1: Login
     println!("Step 1: Login");
-    client.login().await?;
+    let token = client.login().await?;
     println!("✅ Logged in\n");
 
     // Step 2: Check Balance (may fail with test credentials)
     println!("Step 2: Check Balance");
-    match client.balance_inquiry().await {
+    match client.balance_inquiry(&token).await {
         Ok(balance) => {
             if let Some(data) = balance.balance_data() {
                 println!("✅ Balance: {}\n", data.account_balance);
@@ -60,7 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Test User".to_string(),
     );
     
-    match client.inquiry(inquiry).await {
+    match client.inquiry(&token, inquiry).await {
         Ok(inquiry_result) => {
             println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
         }
