@@ -23,3 +23,87 @@ ureq = { version = "2.9", features = ["json"] }
 
 [dev-dependencies]
 dotenvy = "0.15.1"
+
+# UAT Test Examples - Positive Tests
+[[example]]
+name = "uat_positive_01_login"
+path = "examples/uat/positive_01_login.rs"
+
+[[example]]
+name = "uat_positive_02_balance_inquiry"
+path = "examples/uat/positive_02_balance_inquiry.rs"
+
+[[example]]
+name = "uat_positive_03_transaction_history"
+path = "examples/uat/positive_03_transaction_history.rs"
+
+[[example]]
+name = "uat_positive_04_inquiry"
+path = "examples/uat/positive_04_inquiry.rs"
+
+[[example]]
+name = "uat_positive_05_transfer"
+path = "examples/uat/positive_05_transfer.rs"
+
+[[example]]
+name = "uat_positive_06_check_status"
+path = "examples/uat/positive_06_check_status.rs"
+
+# UAT Test Examples - Negative Inquiry Tests
+[[example]]
+name = "uat_negative_inquiry_1_1_invalid_account"
+path = "examples/uat/negative_inquiry_1_1_invalid_account.rs"
+
+[[example]]
+name = "uat_negative_inquiry_1_2_invalid_channel"
+path = "examples/uat/negative_inquiry_1_2_invalid_channel.rs"
+
+[[example]]
+name = "uat_negative_inquiry_1_3_inactive_account"
+path = "examples/uat/negative_inquiry_1_3_inactive_account.rs"
+
+[[example]]
+name = "uat_negative_inquiry_1_4_dormant_account"
+path = "examples/uat/negative_inquiry_1_4_dormant_account.rs"
+
+# UAT Test Examples - Negative Transfer Tests
+[[example]]
+name = "uat_negative_transfer_2_1_below_minimum"
+path = "examples/uat/negative_transfer_2_1_below_minimum.rs"
+
+[[example]]
+name = "uat_negative_transfer_2_2_above_maximum"
+path = "examples/uat/negative_transfer_2_2_above_maximum.rs"
+
+[[example]]
+name = "uat_negative_transfer_2_3_different_token"
+path = "examples/uat/negative_transfer_2_3_different_token.rs"
+
+[[example]]
+name = "uat_negative_transfer_2_4_duplicate_trace"
+path = "examples/uat/negative_transfer_2_4_duplicate_trace.rs"
+
+[[example]]
+name = "uat_negative_transfer_2_5_dormant_account"
+path = "examples/uat/negative_transfer_2_5_dormant_account.rs"
+
+# UAT Test Examples - Negative Status Tests
+[[example]]
+name = "uat_negative_status_3_1_invalid_trace"
+path = "examples/uat/negative_status_3_1_invalid_trace.rs"
+
+[[example]]
+name = "uat_negative_status_3_2_timeout_success"
+path = "examples/uat/negative_status_3_2_timeout_success.rs"
+
+[[example]]
+name = "uat_negative_status_3_3_timeout_timeout"
+path = "examples/uat/negative_status_3_3_timeout_timeout.rs"
+
+[[example]]
+name = "uat_negative_status_3_4_timeout_failed"
+path = "examples/uat/negative_status_3_4_timeout_failed.rs"
+
+[[example]]
+name = "uat_negative_status_3_5_late_success"
+path = "examples/uat/negative_status_3_5_late_success.rs"
