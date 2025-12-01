@@ -9,7 +9,7 @@
 /// Usage:
 ///   cargo run --example uat/positive_05_transfer
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest};
 use std::env;
 
 #[tokio::main]
@@ -85,7 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  To: {} - {}", data.destination_account.bank_name, data.destination_account.account_no);
             }
             
-            println!("\nResponse Code: {}", response.status.response_code);
+            println!("\nResponse Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             
             if response.needs_status_check() {

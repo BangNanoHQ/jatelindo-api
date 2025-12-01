@@ -6,7 +6,7 @@
 /// Usage:
 ///   cargo run --example uat/positive_03_transaction_history
 
-use jatelindo_api::{Credentials, JatelindoClient, TransactionHistoryRequest};
+use jatelindo_api::{Credentials, JatelindoClient, ResponseCode, TransactionHistoryRequest};
 use std::env;
 
 #[tokio::main]
@@ -48,16 +48,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Total Transactions: {}", transactions.len());
             
             if !transactions.is_empty() {
-                println!("\nSample Transaction:");
-                let tx = &transactions[0];
-                println!("  Transaction Number: {}", tx.transaction_number);
-                println!("  Trace Number: {}", tx.trace_number);
-                println!("  Date: {}", tx.transaction_date);
-                println!("  Type: {}", tx.transaction_type.name);
-                println!("  Amount: {}", tx.amount);
+                let display_count = std::cmp::min(10, transactions.len());
+                println!("\nShowing {} most recent transactions:", display_count);
+                println!("{}", "=".repeat(80));
+                
+                for (i, tx) in transactions.iter().take(display_count).enumerate() {
+                    println!("\nTransaction #{}", i + 1);
+                    println!("  Transaction Number: {}", tx.transaction_number);
+                    println!("  Trace Number: {}", tx.trace_number);
+                    println!("  Date: {}", tx.transaction_date);
+                    println!("  Type: {}", tx.transaction_type.name);
+                    println!("  Amount: {}", tx.amount);
+                    println!("  Description: {}", tx.description);
+                }
+                println!("\n{}", "=".repeat(80));
             }
             
-            println!("\nResponse Code: {}", response.status.response_code);
+            println!("\nResponse Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
         }
         Err(e) => {

@@ -1,6 +1,26 @@
 use crate::types::Status;
 use chrono::{DateTime, FixedOffset};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// Custom deserializer for dates that may have malformed format from API
+/// Handles both "2021-11-02T22:55:23+07:00" and "2025-06-02T14:44:49.000T+07:00" (double T)
+fn deserialize_transaction_date<'de, D>(deserializer: D) -> Result<DateTime<FixedOffset>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    
+    // Try normal parsing first
+    if let Ok(dt) = DateTime::parse_from_rfc3339(&s) {
+        return Ok(dt);
+    }
+    
+    // Handle malformed format with double T: "2025-06-02T14:44:49.000T+07:00"
+    // Replace ".000T+" with ".000+" to fix the format
+    let fixed = s.replace(".000T+", ".000+");
+    DateTime::parse_from_rfc3339(&fixed)
+        .map_err(|e| serde::de::Error::custom(format!("Failed to parse date '{}': {}", s, e)))
+}
 
 /// Transaction status request parameters
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,7 +39,9 @@ impl TransactionStatusRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransactionStatusResponse {
     #[serde(rename = "TransactionStatusResponse")]
-    pub transaction_status_response: Vec<TransactionStatusData>,
+    pub transaction_status_response: Option<Vec<TransactionStatusData>>,
+    #[serde(rename = "traceNumber")]
+    pub trace_number: String,
     pub status: Status,
 }
 
@@ -32,7 +54,7 @@ pub struct TransactionStatusData {
     pub transaction_number: String,
     #[serde(rename = "transactionState")]
     pub transaction_state: String,
-    #[serde(rename = "transactionDate")]
+    #[serde(rename = "transactionDate", deserialize_with = "deserialize_transaction_date")]
     pub transaction_date: DateTime<FixedOffset>,
     pub description: String,
 }
@@ -45,7 +67,12 @@ impl TransactionStatusResponse {
 
     /// Get the transaction status data
     pub fn status_data(&self) -> Option<&TransactionStatusData> {
-        self.transaction_status_response.first()
+        self.transaction_status_response.as_ref()?.first()
+    }
+    
+    /// Get the trace number
+    pub fn trace_number(&self) -> &str {
+        &self.trace_number
     }
 
     /// Check if the transaction is processed

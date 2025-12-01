@@ -59,7 +59,9 @@ impl SingleTransferRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SingleTransferResponse {
     #[serde(rename = "DisbursementResponse")]
-    pub disbursement_response: Vec<DisbursementData>,
+    pub disbursement_response: Option<Vec<DisbursementData>>,
+    #[serde(rename = "traceNumber")]
+    pub trace_number: String,
     pub status: Status,
 }
 
@@ -114,7 +116,12 @@ impl SingleTransferResponse {
 
     /// Get the disbursement data
     pub fn disbursement_data(&self) -> Option<&DisbursementData> {
-        self.disbursement_response.first()
+        self.disbursement_response.as_ref()?.first()
+    }
+    
+    /// Get the trace number
+    pub fn trace_number(&self) -> &str {
+        &self.trace_number
     }
 }
 

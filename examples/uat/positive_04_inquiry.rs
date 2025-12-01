@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/positive_04_inquiry
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode};
 use std::env;
 
 #[tokio::main]
@@ -62,7 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             
             println!("\nReference ID: {}", response.reference_id);
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
         }
         Err(e) => {

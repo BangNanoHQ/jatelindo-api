@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_transfer_2_3_different_token
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest};
 use std::env;
 
 #[tokio::main]
@@ -73,14 +73,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.single_transfer(&invalid_token, transfer_request).await {
         Ok(response) => {
             println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             
-            if response.status.response_code != "S00" {
-                println!("\n✅ TEST PASSED: Error detected in response");
-                println!("   Invalid token properly rejected");
-            } else {
-                println!("\n❌ TEST FAILED: Transfer with invalid token was accepted");
+            // Check for invalid token/authorization error
+            match response.status.code() {
+                ResponseCode::UnauthorizedAccess | ResponseCode::UnknownError => {
+                    println!("\n✅ TEST PASSED: Invalid token properly rejected");
+                    println!("   Response: {}", response.status.code());
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Unexpected response code");
+                    println!("   Expected: UnauthorizedAccess (A90) or UnknownError (E99)");
+                    println!("   Got: {}", response.status.code());
+                }
             }
         }
         Err(e) => {

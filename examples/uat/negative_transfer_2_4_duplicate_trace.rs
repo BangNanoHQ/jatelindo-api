@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_transfer_2_4_duplicate_trace
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest};
 use std::env;
 
 #[tokio::main]
@@ -71,7 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.single_transfer(&token, transfer_request_1).await {
         Ok(response) => {
             println!("✅ First transfer submitted!");
-            println!("   Response Code: {}\n", response.status.response_code);
+            println!("   Response Code: {}\n", response.status.code());
         }
         Err(e) => {
             println!("⚠️  First transfer failed: {}\n", e);
@@ -95,14 +95,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.single_transfer(&token, transfer_request_2).await {
         Ok(response) => {
             println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             
-            if response.status.response_code != "S00" {
-                println!("\n✅ TEST PASSED: Error detected in response");
-                println!("   Duplicate trace number properly rejected");
-            } else {
-                println!("\n❌ TEST FAILED: Duplicate trace number was accepted");
+            match response.status.code() {
+                ResponseCode::DuplicateTransaction => {
+                    println!("\n✅ TEST PASSED: Duplicate trace number properly rejected");
+                    println!("   Response: {}", response.status.code());
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Duplicate trace number was accepted");
+                    println!("   Unexpected response: {}", response.status.code());
+                }
             }
         }
         Err(e) => {

@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_3_timeout_timeout
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest, TransactionStatusRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]
@@ -90,20 +90,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.transaction_status(&token, status_request).await {
         Ok(response) => {
             println!("\n⚠️  Status check returned response");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {} - {}", response.status.code(), response.status.code().description());
             println!("Message: {}", response.status.message);
             
-            if let Some(status_data) = response.status_data() {
-                println!("State: {}", status_data.transaction_state);
-                
-                if status_data.transaction_state == "PENDING" {
-                    println!("\n✅ TEST PASSED: Both transfer and status check timed out");
-                    println!("   Transaction still pending (timeout scenario)");
+            // Check if it's a timeout or unknown error (both acceptable for this test)
+            match response.status.code() {
+                ResponseCode::Timeout | ResponseCode::UnknownError => {
+                    println!("\n✅ TEST PASSED: Status check timed out/errored as expected!");
+                    println!("   Response Code: {}", response.status.code());
+                    println!("   This is the expected behavior for account 1250010399083");
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Expected timeout/error, got: {}", response.status.code());
+                    if let Some(status_data) = response.status_data() {
+                        println!("   Transaction State: {}", status_data.transaction_state);
+                    }
                 }
             }
         }
         Err(e) => {
-            println!("\n✅ TEST PASSED: Status check timed out as expected!");
+            // Network/parsing errors also indicate timeout scenario
+            println!("\n✅ TEST PASSED: Status check failed as expected!");
             println!("Error: {}", e);
             println!("\n💡 This is the expected behavior for account 1250010399083");
         }

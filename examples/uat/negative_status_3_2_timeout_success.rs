@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_2_timeout_success
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest, TransactionStatusRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]
@@ -90,18 +90,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.transaction_status(&token, status_request).await {
         Ok(response) => {
             println!("\n✅ Status check successful!");
+            println!("Response Code: {}", response.status.code());
             
-            if let Some(status_data) = response.status_data() {
-                println!("\nTransaction Status:");
-                println!("  Trace Number: {}", status_data.trace_number);
-                println!("  State: {}", status_data.transaction_state);
-                println!("  Description: {}", status_data.description);
-                
-                if status_data.transaction_state == "PROCESSED" {
-                    println!("\n✅ TEST PASSED: Transfer timed out but eventually succeeded");
-                    println!("   This is the expected behavior for account 1250010399082");
-                } else {
-                    println!("\n⚠️  TEST RESULT: State is {}", status_data.transaction_state);
+            // Check for success response code
+            match response.status.code() {
+                ResponseCode::Processed => {
+                    if let Some(status_data) = response.status_data() {
+                        println!("\nTransaction Status:");
+                        println!("  Trace Number: {}", status_data.trace_number);
+                        println!("  Transaction Number: {}", status_data.transaction_number);
+                        println!("  State: {}", status_data.transaction_state);
+                        println!("  Date: {}", status_data.transaction_date);
+                        println!("  Description: {}", status_data.description);
+                        
+                        if status_data.transaction_state == "PROCESSED" {
+                            println!("\n✅ TEST PASSED: Transfer timed out but eventually succeeded");
+                            println!("   This is the expected behavior for account 1250010399082");
+                        } else {
+                            println!("\n⚠️  TEST RESULT: State is {}", status_data.transaction_state);
+                        }
+                    }
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Unexpected response code");
+                    println!("   Expected: Processed (A00)");
+                    println!("   Got: {}", response.status.code());
                 }
             }
         }

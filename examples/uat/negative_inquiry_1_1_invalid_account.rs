@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_inquiry_1_1_invalid_account
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode};
 use std::env;
 
 #[tokio::main]
@@ -51,16 +51,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.inquiry(&token, inquiry_request).await {
         Ok(response) => {
             println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             println!("Description: {}", response.status.description);
             
-            // Check if error is in response status
-            if response.status.response_code != "S00" {
-                println!("\n✅ TEST PASSED: Error detected in response");
-                println!("   Invalid account properly rejected");
-            } else {
-                println!("\n❌ TEST FAILED: Invalid account was accepted");
+            // Check if error is in response status using enum
+            match response.status.code() {
+                ResponseCode::InvalidAccount | ResponseCode::InactiveAccount => {
+                    println!("\n✅ TEST PASSED: Invalid account properly rejected");
+                    println!("   Response: {}", response.status.code());
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Invalid account was accepted");
+                    println!("   Unexpected response: {}", response.status.code());
+                }
             }
         }
         Err(e) => {

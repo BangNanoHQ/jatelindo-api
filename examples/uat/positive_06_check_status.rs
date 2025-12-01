@@ -8,7 +8,7 @@
 /// Usage:
 ///   cargo run --example uat/positive_06_check_status
 
-use jatelindo_api::{Credentials, JatelindoClient, TransactionStatusRequest};
+use jatelindo_api::{Credentials, JatelindoClient, ResponseCode, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]
@@ -64,7 +64,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  Description: {}", status_data.description);
             }
             
-            println!("\nResponse Code: {}", response.status.response_code);
+            println!("\nResponse Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
         }
         Err(e) => {

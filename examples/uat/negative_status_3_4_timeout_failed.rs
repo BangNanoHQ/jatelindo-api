@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_4_timeout_failed
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest, TransactionStatusRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]

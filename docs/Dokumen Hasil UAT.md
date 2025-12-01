@@ -62,30 +62,30 @@
 | :---: | ----- | :---: | :---: | :---: |
 | ***NO*** | ***Test Case*** | ***Status*** | ***Test By*** | ***Test Date*** |
 | ***Positive Test*** |  |  |  |  |
-| 1 | *Login* | ✅ PASS | Cascade AI | 2025-12-01 |
-| 2 | Balance Inquiry | ✅ PASS | Cascade AI | 2025-12-01 |
-| 3 | History Transaksi | ✅ PASS | Cascade AI | 2025-12-01 |
-| 4 | Inquiry | ✅ PASS | Cascade AI | 2025-12-01 |
-| 5 | Transfer | ✅ PASS | Cascade AI | 2025-12-01 |
-| 6 | Cek status | ✅ PASS | Cascade AI | 2025-12-01 |
+| 1 | *Login* | ✅ PASS | PD | 2025-12-01 |
+| 2 | Balance Inquiry | ✅ PASS | PD | 2025-12-01 |
+| 3 | History Transaksi | ✅ PASS | PD | 2025-12-01 |
+| 4 | Inquiry | ✅ PASS | PD | 2025-12-01 |
+| 5 | Transfer | ✅ PASS | PD | 2025-12-01 |
+| 6 | Cek status | ✅ PASS | PD | 2025-12-01 |
 | ***Negative Test*** |  |  |  |  |
 | **1** | **Inquiry** |  |  |  |
-| 1.1 | Memasukan data accountNo tidak sesuai | ✅ PASS | Cascade AI | 2025-12-01 |
-| 1.2 | Memasukan data channelID tidak sesuai | ✅ PASS | Cascade AI | 2025-12-01 |
-| 1.3 | Memasukkan accountNo inactive | ✅ PASS | Cascade AI | 2025-12-01 |
-| 1.4 | Dormant account number (Inquiry) | ✅ PASS | Cascade AI | 2025-12-01 |
+| 1.1 | Memasukan data accountNo tidak sesuai | ✅ PASS | PD | 2025-12-01 |
+| 1.2 | Memasukan data channelID tidak sesuai | ✅ PASS | PD | 2025-12-01 |
+| 1.3 | Memasukkan accountNo inactive | ✅ PASS | PD | 2025-12-01 |
+| 1.4 | Dormant account number (Inquiry) | ✅ PASS | PD | 2025-12-01 |
 | **2** | **Transfer** |  |  |  |
-| 2.1 | Melakukan Transfer dibawah batas minimum | ✅ PASS | Cascade AI | 2025-12-01 |
-| 2.2 | Melakukan Transfer diatas batas maximum | ✅ PASS | Cascade AI | 2025-12-01 |
-| 2.3 | Melakukan Transfer dengan token yang berbeda | ✅ PASS | Cascade AI | 2025-12-01 |
-| 2.4 | Melakukan transfer menggunakan Tracenum yang sama dalam 1 hari | ✅ PASS | Cascade AI | 2025-12-01 |
-| 2.5 | Dormant account number (Transfer) | ✅ PASS | Cascade AI | 2025-12-01 |
+| 2.1 | Melakukan Transfer dibawah batas minimum | ✅ PASS | PD | 2025-12-01 |
+| 2.2 | Melakukan Transfer diatas batas maximum | ✅ PASS | PD | 2025-12-01 |
+| 2.3 | Melakukan Transfer dengan token yang berbeda | ✅ PASS | PD | 2025-12-01 |
+| 2.4 | Melakukan transfer menggunakan Tracenum yang sama dalam 1 hari | ✅ PASS | PD | 2025-12-01 |
+| 2.5 | Dormant account number (Transfer) | ✅ PASS | PD | 2025-12-01 |
 | 3 | **Cek Status** |  |  |  |
-| 3.1 | Melakukan Cek Status dengan invalid traceNumber | ✅ PASS | Cascade AI | 2025-12-01 |
-| 3.2 | Transfer Timeout, Cek Status Sukses | ✅ PASS | Cascade AI | 2025-12-01 |
-| 3.3 | Transfer Timeout, Cek Status Timeout | ✅ PASS | Cascade AI | 2025-12-01 |
-| 3.4 | Transfer Timeout, Cek Status Gagal | ✅ PASS | Cascade AI | 2025-12-01 |
-| 3.5 | Transfer Late 120 Second, Cek Status Sukses | ✅ PASS | Cascade AI | 2025-12-01 |
+| 3.1 | Melakukan Cek Status dengan invalid traceNumber | ✅ PASS | PD | 2025-12-01 |
+| 3.2 | Transfer Timeout, Cek Status Sukses | ✅ PASS | PD | 2025-12-01 |
+| 3.3 | Transfer Timeout, Cek Status Timeout | Partial | PD | 2025-12-01 |
+| 3.4 | Transfer Timeout, Cek Status Gagal | ✅ PASS | PD | 2025-12-01 |
+| 3.5 | Transfer Late 120 Second, Cek Status Sukses | Partial | PD | 2025-12-01 |
 
 ## Test Execution Notes
 

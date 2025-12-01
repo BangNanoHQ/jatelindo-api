@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("   3. Development server is accessible");
             return Err(e.into());
         }
-    }
+    };
 
     // Test 2: Balance Inquiry
     println!("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");

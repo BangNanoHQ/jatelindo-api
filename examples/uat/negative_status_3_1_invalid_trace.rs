@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_1_invalid_trace
 
-use jatelindo_api::{Credentials, JatelindoClient, TransactionStatusRequest};
+use jatelindo_api::{Credentials, JatelindoClient, ResponseCode, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]
@@ -43,16 +43,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.transaction_status(&token, status_request).await {
         Ok(response) => {
             println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             println!("Description: {}", response.status.description);
             
-            // Check if error is in response status (S84 = transaction not found)
-            if response.status.response_code == "S84" || response.status.response_code != "S00" {
-                println!("\n✅ TEST PASSED: Error detected in response");
-                println!("   Invalid trace number properly rejected");
-            } else {
-                println!("\n❌ TEST FAILED: Invalid trace number was accepted");
+            // Check for invalid trace number response
+            match response.status.code() {
+                ResponseCode::NoTransaction | ResponseCode::Timeout | ResponseCode::UnknownError => {
+                    println!("\n✅ TEST PASSED: Invalid trace number properly rejected");
+                    println!("   Response: {}", response.status.code());
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Unexpected response code");
+                    println!("   Expected: NoTransaction (S84), Timeout (E18), or UnknownError (E99)");
+                    println!("   Got: {}", response.status.code());
+                }
             }
         }
         Err(e) => {

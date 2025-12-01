@@ -6,7 +6,7 @@
 /// Usage:
 ///   cargo run --example uat/positive_02_balance_inquiry
 
-use jatelindo_api::{Credentials, JatelindoClient};
+use jatelindo_api::{Credentials, JatelindoClient, ResponseCode};
 use std::env;
 
 #[tokio::main]
@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  Reserved Amount: {}", balance_data.reserved_amount);
             }
             
-            println!("\nResponse Code: {}", response.status.response_code);
+            println!("\nResponse Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
         }
         Err(e) => {

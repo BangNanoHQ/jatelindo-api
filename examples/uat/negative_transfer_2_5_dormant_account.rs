@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_transfer_2_5_dormant_account
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest};
 use std::env;
 
 #[tokio::main]
@@ -71,15 +71,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.single_transfer(&token, transfer_request).await {
         Ok(response) => {
             println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.response_code);
+            println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
             println!("Description: {}", response.status.description);
             
-            if response.status.response_code != "S00" {
-                println!("\n✅ TEST PASSED: Error detected in response");
-                println!("   Dormant account properly rejected");
-            } else {
-                println!("\n❌ TEST FAILED: Transfer to dormant account was accepted");
+            // Check for dormant account error
+            match response.status.code() {
+                ResponseCode::UnknownError | ResponseCode::InactiveAccount | ResponseCode::TransactionFailed => {
+                    println!("\n✅ TEST PASSED: Dormant account properly rejected");
+                    println!("   Response: {}", response.status.code());
+                }
+                _ => {
+                    println!("\n❌ TEST FAILED: Unexpected response code");
+                    println!("   Expected: UnknownError (E99), InactiveAccount (S14), or TransactionFailed (T40)");
+                    println!("   Got: {}", response.status.code());
+                }
             }
         }
         Err(e) => {

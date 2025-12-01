@@ -7,7 +7,7 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_5_late_success
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, SingleTransferRequest, TransactionStatusRequest};
+use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest, TransactionStatusRequest};
 use std::env;
 
 #[tokio::main]
@@ -86,36 +86,65 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("\nStep 4: Check Status (expecting success)...");
+    println!("⏰ Waiting for transaction to complete (may take up to 150 seconds)...\n");
     
-    // Wait a moment before checking status
-    tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+    // For late transfers, we need to poll the status multiple times
+    let mut attempts = 0;
+    let max_attempts = 30; // Check for up to 150 seconds (30 * 5s)
+    let mut success = false;
     
-    let status_request = TransactionStatusRequest::new(trace_number.clone());
-    
-    match client.transaction_status(&token, status_request).await {
-        Ok(response) => {
-            println!("\n✅ Status check successful!");
-            
-            if let Some(status_data) = response.status_data() {
-                println!("\nTransaction Status:");
-                println!("  Trace Number: {}", status_data.trace_number);
-                println!("  State: {}", status_data.transaction_state);
-                println!("  Description: {}", status_data.description);
-                
-                if status_data.transaction_state == "PROCESSED" {
-                    println!("\n✅ TEST PASSED: Transfer was late but eventually succeeded");
-                    println!("   This is the expected behavior for account 1250010399086");
-                } else if status_data.transaction_state == "PENDING" {
-                    println!("\n⏳ TEST IN PROGRESS: Transaction still pending");
-                    println!("   May need to check status again later");
+    while attempts < max_attempts {
+        attempts += 1;
+        
+        // Wait before checking (5 seconds between checks)
+        if attempts > 1 {
+            tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+        } else {
+            // First check after 10 seconds
+            tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
+        }
+        
+        println!("  Attempt {}/{}: Checking status...", attempts, max_attempts);
+        
+        let status_request = TransactionStatusRequest::new(trace_number.clone());
+        
+        match client.transaction_status(&token, status_request).await {
+            Ok(response) => {
+                if let Some(status_data) = response.status_data() {
+                    println!("    State: {}", status_data.transaction_state);
+                    
+                    if status_data.transaction_state == "PROCESSED" {
+                        println!("\n✅ TEST PASSED: Transfer was late but eventually succeeded");
+                        println!("   Transaction completed after {} status checks", attempts);
+                        println!("   This is the expected behavior for account 1250010399086");
+                        println!("\nTransaction Status:");
+                        println!("  Trace Number: {}", status_data.trace_number);
+                        println!("  Transaction Number: {}", status_data.transaction_number);
+                        println!("  Date: {}", status_data.transaction_date);
+                        println!("  Description: {}", status_data.description);
+                        success = true;
+                        break;
+                    } else if status_data.transaction_state == "PENDING" {
+                        println!("    Still pending, will retry...");
+                    } else {
+                        println!("    Unexpected state: {}", status_data.transaction_state);
+                    }
                 } else {
-                    println!("\n⚠️  TEST RESULT: State is {}", status_data.transaction_state);
+                    println!("    Response Code: {} - {}", response.status.code(), response.status.message);
+                    // If we get an error response, continue checking
                 }
             }
+            Err(e) => {
+                println!("    Error: {}", e);
+                // Continue checking even on errors
+            }
         }
-        Err(e) => {
-            println!("\n⚠️  Status check failed: {}", e);
-        }
+    }
+    
+    if !success {
+        println!("\n⚠️  TEST INCOMPLETE: Transaction did not complete within {} attempts", max_attempts);
+        println!("   The transaction may still be processing");
+        println!("   Try checking status manually with the trace number: {}", trace_number);
     }
 
     println!("\n=== Test Completed ===");

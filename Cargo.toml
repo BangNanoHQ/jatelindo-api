@@ -107,3 +107,8 @@ path = "examples/uat/negative_status_3_4_timeout_failed.rs"
 [[example]]
 name = "uat_negative_status_3_5_late_success"
 path = "examples/uat/negative_status_3_5_late_success.rs"
+
+# ResponseCode Enum Usage Example
+[[example]]
+name = "response_code_usage"
+path = "examples/response_code_usage.rs"
