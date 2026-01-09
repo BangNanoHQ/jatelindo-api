@@ -1,5 +1,6 @@
 // Core modules
 pub mod auth;
+pub mod channels;
 pub mod client;
 pub mod config;
 pub mod error;
@@ -10,6 +11,7 @@ pub mod transfer;
 
 // Re-export commonly used types for convenience
 pub use auth::{Credentials, SessionToken};
+pub use channels::{Channel, ChannelType, get_channels, get_bank_channels, get_ewallet_channels, get_channel_by_id, get_channel_by_alias};
 pub use client::JatelindoClient;
 pub use config::Config;
 pub use error::{JatelindoError, Result};
