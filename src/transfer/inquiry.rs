@@ -54,10 +54,10 @@ impl InquiryRequest {
 /// Inquiry response
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InquiryResponse {
-    #[serde(rename = "inquiryInfo")]
-    pub inquiry_info: InquiryInfo,
-    #[serde(rename = "referenceID")]
-    pub reference_id: String,
+    #[serde(rename = "inquiryInfo", skip_serializing_if = "Option::is_none")]
+    pub inquiry_info: Option<InquiryInfo>,
+    #[serde(rename = "referenceID", skip_serializing_if = "Option::is_none")]
+    pub reference_id: Option<String>,
     pub status: Status,
 }
 
