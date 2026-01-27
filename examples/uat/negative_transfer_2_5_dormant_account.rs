@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     match client.inquiry(&token, inquiry).await {
         Ok(inquiry_result) => {
-            println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.account_name);
+            println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.unwrap().account_name);
         }
         Err(e) => {
             println!("⚠️  Inquiry failed (may be expected for dormant): {}\n", e);

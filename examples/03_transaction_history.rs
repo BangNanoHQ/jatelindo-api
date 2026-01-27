@@ -39,8 +39,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start_date = (chrono::Utc::now() - chrono::Duration::days(30))
         .format("%Y-%m-%d")
         .to_string();
-    
+    println!("From Date: {}", start_date.clone());
+    println!("To Date: {}", end_date.clone());
     let request = TransactionHistoryRequest::new(start_date, end_date);
+    
+    println!("Request: {:#?}\n", request);
     
     match client.transaction_history(&token, request).await {
         Ok(response) => {

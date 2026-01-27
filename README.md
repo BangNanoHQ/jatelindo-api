@@ -90,7 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let inquiry_response = client.inquiry(inquiry_request).await?;
-    println!("Account verified: {}", inquiry_response.inquiry_info.account_name);
+    println!("Account verified: {}", inquiry_response.inquiry_info.unwrap().account_name);
 
     // Execute transfer using exact name from inquiry
     let trace_number = format!("{}", chrono::Utc::now().timestamp()); // Numeric only!
@@ -100,7 +100,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         10000,
         3,
         "08123456789".to_string(),
-        inquiry_response.inquiry_info.account_name,  // Use exact name from inquiry
+        inquiry_response.inquiry_info.unwrap().account_name,  // Use exact name from inquiry
     );
 
     let transfer_response = client.single_transfer(transfer_request).await?;
@@ -170,7 +170,7 @@ let inquiry = InquiryRequest::new(
 );
 
 let response = client.inquiry(inquiry).await?;
-println!("Account: {}", response.inquiry_info.account_name);
+println!("Account: {}", response.inquiry_info.unwrap().account_name);
 ```
 
 ### Single Transfer
@@ -354,7 +354,7 @@ let transfer = SingleTransferRequest::new(
     amount,
     channel_id,
     phone,
-    inquiry_result.inquiry_info.account_name,  // ← Use exact name!
+    inquiry_result.inquiry_info.unwrap().account_name,  // ← Use exact name!
 );
 client.single_transfer(transfer).await?;
 ```

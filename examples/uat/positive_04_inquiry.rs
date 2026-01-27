@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("\n✅ TEST PASSED: Inquiry successful!");
             
             println!("\nAccount Information:");
-            println!("  Account Holder: {}", response.inquiry_info.account_name);
+            println!("  Account Holder: {}", response.inquiry_info.unwrap().account_name);
             println!("  Account Number: {}", response.inquiry_info.account_no);
             println!("  Bank: {}", response.inquiry_info.bank_name);
             if let Some(admin) = &response.inquiry_info.customer_admin {

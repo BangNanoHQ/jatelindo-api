@@ -71,7 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.inquiry(&token, inquiry_request).await {
         Ok(inquiry_response) => {
             println!("   ✓ Inquiry successful!");
-            println!("   Account Name: {}", inquiry_response.inquiry_info.account_name);
+            println!("   Account Name: {}", inquiry_response.inquiry_info.unwrap().account_name);
             println!("   Bank: {}", inquiry_response.inquiry_info.bank_name);
             if let Some(admin) = &inquiry_response.inquiry_info.customer_admin {
                 println!("   Admin Fee: {}", admin);

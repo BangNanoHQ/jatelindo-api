@@ -123,6 +123,6 @@ mod tests {
 
         let response: InquiryResponse = serde_json::from_str(json).unwrap();
         assert!(response.is_success());
-        assert_eq!(response.inquiry_info.account_name, "CATUR NUGROHO");
+        assert_eq!(response.inquiry_info.unwrap().account_name, "CATUR NUGROHO");
     }
 }
