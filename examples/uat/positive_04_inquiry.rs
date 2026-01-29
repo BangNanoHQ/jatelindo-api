@@ -54,14 +54,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("\n✅ TEST PASSED: Inquiry successful!");
             
             println!("\nAccount Information:");
-            println!("  Account Holder: {}", response.inquiry_info.unwrap().account_name);
-            println!("  Account Number: {}", response.inquiry_info.account_no);
-            println!("  Bank: {}", response.inquiry_info.bank_name);
-            if let Some(admin) = &response.inquiry_info.customer_admin {
+            println!("  Account Holder: {}", response.inquiry_info.as_ref().unwrap().account_name);
+            println!("  Account Number: {}", response.inquiry_info.as_ref().unwrap().account_no);
+            println!("  Bank: {}", response.inquiry_info.as_ref().unwrap().bank_name);
+            if let Some(admin) = &response.inquiry_info.as_ref().unwrap().customer_admin {
                 println!("  Admin Fee: IDR {}", admin);
             }
             
-            println!("\nReference ID: {}", response.reference_id);
+            println!("\nReference ID: {}", response.reference_id.unwrap());
             println!("Response Code: {}", response.status.code());
             println!("Message: {}", response.status.message);
         }
