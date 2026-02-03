@@ -61,7 +61,7 @@ pub struct SingleTransferResponse {
     #[serde(rename = "DisbursementResponse")]
     pub disbursement_response: Option<Vec<DisbursementData>>,
     #[serde(rename = "traceNumber")]
-    pub trace_number: String,
+    pub trace_number: Option<String>,
     pub status: Status,
 }
 
@@ -120,8 +120,9 @@ impl SingleTransferResponse {
     }
     
     /// Get the trace number
-    pub fn trace_number(&self) -> &str {
-        &self.trace_number
+    pub fn trace_number(&self) -> Option<String> {
+        // trace number or empty
+        self.trace_number.clone()
     }
 }
 
