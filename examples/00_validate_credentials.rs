@@ -116,13 +116,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.inquiry(&token, inquiry_mandiri).await {
         Ok(response) => {
             println!("✅ INQUIRY SUCCESSFUL");
-            println!("   Account Holder: {}", response.inquiry_info.unwrap().account_name);
-            println!("   Bank: {}", response.inquiry_info.bank_name);
-            println!("   Account Number: {}", response.inquiry_info.account_no);
-            if let Some(admin) = &response.inquiry_info.customer_admin {
+            println!("   Account Holder: {}", response.inquiry_info.as_ref().unwrap().account_name);
+            println!("   Bank: {}", response.inquiry_info.as_ref().unwrap().bank_name);
+            println!("   Account Number: {}", response.inquiry_info.as_ref().unwrap().account_no);
+            if let Some(admin) = &response.inquiry_info.as_ref().unwrap().customer_admin {
                 println!("   Admin Fee: IDR {}", admin);
             }
-            println!("   Reference ID: {}", response.reference_id);
+            println!("   Reference ID: {}", response.reference_id.unwrap_or_default());
         }
         Err(e) => {
             println!("❌ INQUIRY FAILED: {}", e);
@@ -147,10 +147,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.inquiry(&token, inquiry_bca).await {
         Ok(response) => {
             println!("✅ INQUIRY SUCCESSFUL");
-            println!("   Account Holder: {}", response.inquiry_info.unwrap().account_name);
-            println!("   Bank: {}", response.inquiry_info.bank_name);
-            println!("   Account Number: {}", response.inquiry_info.account_no);
-            if let Some(admin) = &response.inquiry_info.customer_admin {
+            println!("   Account Holder: {}", response.inquiry_info.as_ref().unwrap().account_name);
+            println!("   Bank: {}", response.inquiry_info.as_ref().unwrap().bank_name);
+            println!("   Account Number: {}", response.inquiry_info.as_ref().unwrap().account_no);
+            if let Some(admin) = &response.inquiry_info.as_ref().unwrap().customer_admin {
                 println!("   Admin Fee: IDR {}", admin);
             }
         }
