@@ -7,8 +7,14 @@
 /// Usage:
 ///   cargo run --example uat/positive_04_inquiry
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode};
+use jatelindo_api::{Credentials, InquiryRequest, InquiryResponse, JatelindoClient, LoginResponse};
+use jatelindo_api::auth::generate_request_auth;
+use jatelindo_api::config::endpoints;
+use jatelindo_api::Config;
+use serde_json;
+use std::collections::BTreeMap;
 use std::env;
+use ureq;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,11 +31,63 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_PASSWORD").unwrap_or_else(|_| "your_password".to_string()),
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
+    let credentials_for_logging = credentials.clone();
 
     let client = JatelindoClient::development(credentials)?;
 
     println!("Step 1: Login...");
-    let token = client.login().await?;
+
+    let config = Config::development()?;
+    let login_url = config.endpoint(endpoints::LOGIN)?.to_string();
+    let login_api_key = credentials_for_logging.api_key.clone();
+    let login_basic_auth = credentials_for_logging.basic_auth();
+
+    println!("\n--- REQUEST (login) ---");
+    println!("POST {}", login_url);
+    println!("Headers:");
+    println!("  APIKey: {}", login_api_key);
+    println!("  Authorization: Basic {}", login_basic_auth);
+    println!("Body: <empty>");
+
+    let login_raw_response_body = tokio::task::spawn_blocking(move || {
+        let response = ureq::post(&login_url)
+            .set("APIKey", &login_api_key)
+            .set("Authorization", &format!("Basic {}", login_basic_auth))
+            .set("Content-Length", "0")
+            .call()
+            .map_err(|e| format!("ureq request failed: {}", e))?;
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (login raw) ---");
+    println!("{}", login_raw_response_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&login_raw_response_body) {
+        println!("\n--- RESPONSE (login pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let login_response: LoginResponse = serde_json::from_str(&login_raw_response_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if !login_response.is_success() {
+        println!("\n❌ TEST FAILED: Login failed!");
+        println!("Response Code: {}", login_response.status.response_code);
+        println!("Message: {}", login_response.status.message);
+        println!("Description: {}", login_response.status.description);
+        return Err("Login failed".into());
+    }
+
+    let token = login_response
+        .token()
+        .ok_or_else(|| "Login response missing token".to_string())?
+        .to_string();
+
     println!("✅ Login successful\n");
 
     println!("Step 2: Perform Account Inquiry...");
@@ -48,30 +106,91 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Account Number: {}", inquiry_request.account_no);
     println!("  Amount: IDR {}", inquiry_request.amount);
     println!("  Channel ID: {} (Mandiri)", inquiry_request.channel_id);
-    
-    match client.inquiry(&token, inquiry_request).await {
-        Ok(response) => {
-            println!("\n✅ TEST PASSED: Inquiry successful!");
-            
-            println!("\nAccount Information:");
-            println!("  Account Holder: {}", response.inquiry_info.as_ref().unwrap().account_name);
-            println!("  Account Number: {}", response.inquiry_info.as_ref().unwrap().account_no);
-            println!("  Bank: {}", response.inquiry_info.as_ref().unwrap().bank_name);
-            if let Some(admin) = &response.inquiry_info.as_ref().unwrap().customer_admin {
-                println!("  Admin Fee: IDR {}", admin);
-            }
-            
-            println!("\nReference ID: {}", response.reference_id.unwrap());
-            println!("Response Code: {}", response.status.code());
-            println!("Message: {}", response.status.message);
-        }
-        Err(e) => {
-            println!("\n❌ TEST FAILED: Inquiry failed!");
-            println!("Error: {}", e);
-            return Err(e.into());
-        }
+
+    let inquiry_url = config.endpoint(endpoints::INQUIRY)?.to_string();
+    let form_data = serde_urlencoded::to_string(&inquiry_request)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut params = BTreeMap::new();
+    params.insert("accountNo".to_string(), inquiry_request.account_no.clone());
+    params.insert("amount".to_string(), inquiry_request.amount.to_string());
+    params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    params.insert("channelId".to_string(), inquiry_request.channel_id.to_string());
+    if let Some(desc) = &inquiry_request.description {
+        params.insert("description".to_string(), desc.clone());
+    }
+    if let Some(email) = &inquiry_request.email {
+        params.insert("email".to_string(), email.clone());
+    }
+    params.insert("name".to_string(), inquiry_request.name.clone());
+    params.insert("phoneNo".to_string(), inquiry_request.phone_no.clone());
+    params.insert("token".to_string(), token.clone());
+
+    let request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &params)?;
+
+    println!("\n--- REQUEST (inquiry) ---");
+    println!("POST {}", inquiry_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", request_auth);
+    println!("  Authorization: Bearer {}", token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let token_for_request = token.clone();
+    let raw_inquiry_body = tokio::task::spawn_blocking(move || {
+        let response = ureq::post(&inquiry_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &request_auth)
+            .set("Authorization", &format!("Bearer {}", token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&form_data)
+            .map_err(|e| format!("ureq request failed: {}", e))?;
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (inquiry raw) ---");
+    println!("{}", raw_inquiry_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_inquiry_body) {
+        println!("\n--- RESPONSE (inquiry pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
     }
 
+    let response: InquiryResponse = serde_json::from_str(&raw_inquiry_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if !response.is_success() {
+        println!("\n❌ TEST FAILED: Inquiry failed!");
+        println!("Response Code: {}", response.status.response_code);
+        println!("Message: {}", response.status.message);
+        println!("Description: {}", response.status.description);
+        return Err("Inquiry failed".into());
+    }
+
+    println!("\n✅ TEST PASSED: Inquiry successful!");
+
+    println!("\nAccount Information:");
+    println!("  Account Holder: {}", response.inquiry_info.as_ref().unwrap().account_name);
+    println!("  Account Number: {}", response.inquiry_info.as_ref().unwrap().account_no);
+    println!("  Bank: {}", response.inquiry_info.as_ref().unwrap().bank_name);
+    if let Some(admin) = &response.inquiry_info.as_ref().unwrap().customer_admin {
+        println!("  Admin Fee: IDR {}", admin);
+    }
+
+    println!("\nReference ID: {}", response.reference_id.unwrap());
+    println!("Response Code: {}", response.status.code());
+    println!("Message: {}", response.status.message);
+
+    // Keep client instantiation so the example remains consistent with other UAT files.
+    let _ = client;
+ 
     println!("\n=== Test Completed ===");
     Ok(())
 }

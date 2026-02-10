@@ -7,8 +7,15 @@
 /// Usage:
 ///   cargo run --example uat/negative_status_3_3_timeout_timeout
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest, TransactionStatusRequest};
+use jatelindo_api::{Credentials, InquiryRequest, InquiryResponse, ResponseCode, SingleTransferRequest, SingleTransferResponse, TransactionStatusRequest, TransactionStatusResponse};
+use jatelindo_api::auth::generate_request_auth;
+use jatelindo_api::config::endpoints;
+use jatelindo_api::Config;
+use jatelindo_api::LoginResponse;
+use serde_json;
+use std::collections::BTreeMap;
 use std::env;
+use ureq;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,11 +32,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_PASSWORD").unwrap_or_else(|_| "your_password".to_string()),
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
-
-    let client = JatelindoClient::development(credentials)?;
+    let credentials_for_logging = credentials.clone();
 
     println!("Step 1: Login...");
-    let token = client.login().await?;
+
+    let config = Config::development()?;
+    let login_url = config.endpoint(endpoints::LOGIN)?.to_string();
+    let login_api_key = credentials_for_logging.api_key.clone();
+    let login_basic_auth = credentials_for_logging.basic_auth();
+
+    println!("\n--- REQUEST (login) ---");
+    println!("POST {}", login_url);
+    println!("Headers:");
+    println!("  APIKey: {}", login_api_key);
+    println!("  Authorization: Basic {}", login_basic_auth);
+    println!("Body: <empty>");
+
+    let login_raw_response_body = tokio::task::spawn_blocking(move || {
+        let response = ureq::post(&login_url)
+            .set("APIKey", &login_api_key)
+            .set("Authorization", &format!("Basic {}", login_basic_auth))
+            .set("Content-Length", "0")
+            .call()
+            .map_err(|e| format!("ureq request failed: {}", e))?;
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (login raw) ---");
+    println!("{}", login_raw_response_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&login_raw_response_body) {
+        println!("\n--- RESPONSE (login pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let login_response: LoginResponse = serde_json::from_str(&login_raw_response_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if !login_response.is_success() {
+        println!("\n❌ TEST FAILED: Login failed!");
+        println!("Response Code: {}", login_response.status.response_code);
+        println!("Message: {}", login_response.status.message);
+        println!("Description: {}", login_response.status.description);
+        return Err("Login failed".into());
+    }
+
+    let token = login_response
+        .token()
+        .ok_or_else(|| "Login response missing token".to_string())?
+        .to_string();
+
     println!("✅ Login successful\n");
 
     println!("Step 2: Inquiry...");
@@ -41,14 +98,80 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "08123456789".to_string(),
         "Lionel Messi".to_string(),
     );
-    
-    match client.inquiry(&token, inquiry).await {
-        Ok(inquiry_result) => {
-            println!("✅ Account verified: {}\n", inquiry_result.inquiry_info.unwrap().account_name);
-        }
-        Err(e) => {
-            println!("⚠️  Inquiry failed: {}\n", e);
-        }
+
+    let inquiry_url = config.endpoint(endpoints::INQUIRY)?.to_string();
+    let inquiry_form_data = serde_urlencoded::to_string(&inquiry)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut inquiry_params = BTreeMap::new();
+    inquiry_params.insert("accountNo".to_string(), inquiry.account_no.clone());
+    inquiry_params.insert("amount".to_string(), inquiry.amount.to_string());
+    inquiry_params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    inquiry_params.insert("channelId".to_string(), inquiry.channel_id.to_string());
+    if let Some(desc) = &inquiry.description {
+        inquiry_params.insert("description".to_string(), desc.clone());
+    }
+    if let Some(email) = &inquiry.email {
+        inquiry_params.insert("email".to_string(), email.clone());
+    }
+    inquiry_params.insert("name".to_string(), inquiry.name.clone());
+    inquiry_params.insert("phoneNo".to_string(), inquiry.phone_no.clone());
+    inquiry_params.insert("token".to_string(), token.clone());
+
+    let inquiry_request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &inquiry_params)?;
+
+    println!("\n--- REQUEST (inquiry) ---");
+    println!("POST {}", inquiry_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", inquiry_request_auth);
+    println!("  Authorization: Bearer {}", token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", inquiry_form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let token_for_request = token.clone();
+    let raw_inquiry_body = tokio::task::spawn_blocking(move || {
+        let response_result = ureq::post(&inquiry_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &inquiry_request_auth)
+            .set("Authorization", &format!("Bearer {}", token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&inquiry_form_data);
+
+        let response = match response_result {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(_status, resp)) => resp,
+            Err(e) => return Err(format!("ureq request failed: {}", e)),
+        };
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (inquiry raw) ---");
+    println!("{}", raw_inquiry_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_inquiry_body) {
+        println!("\n--- RESPONSE (inquiry pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let inquiry_response: InquiryResponse = serde_json::from_str(&raw_inquiry_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if inquiry_response.is_success() {
+        let account_name = inquiry_response
+            .inquiry_info
+            .as_ref()
+            .map(|v| v.account_name.as_str())
+            .unwrap_or("<unknown>");
+        println!("✅ Account verified: {}\n", account_name);
+    } else {
+        println!("⚠️  Inquiry rejected: {}\n", inquiry_response.status.code());
     }
 
     println!("Step 3: Execute Transfer (expecting timeout)...");
@@ -66,19 +189,79 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     println!("  To Account: {} (Timeout->Timeout)", transfer_request.account_no);
     println!("  Trace Number: {}", trace_number);
-    
-    let transfer_result = client.single_transfer(&token, transfer_request).await;
-    
-    match &transfer_result {
-        Ok(response) => {
-            println!("✅ Transfer response received");
-            println!("   Response Code: {}", response.status.response_code);
-            println!("   Message: {}", response.status.message);
-        }
-        Err(e) => {
-            println!("⚠️  Transfer timed out or failed: {}", e);
-        }
+
+    let transfer_url = config.endpoint(endpoints::SINGLE_TRANSFER)?.to_string();
+    let transfer_form_data = serde_urlencoded::to_string(&transfer_request)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut transfer_params = BTreeMap::new();
+    transfer_params.insert("accountNo".to_string(), transfer_request.account_no.clone());
+    transfer_params.insert("amount".to_string(), transfer_request.amount.to_string());
+    transfer_params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    transfer_params.insert("channelId".to_string(), transfer_request.channel_id.to_string());
+    if let Some(desc) = &transfer_request.description {
+        transfer_params.insert("description".to_string(), desc.clone());
     }
+    if let Some(email) = &transfer_request.email {
+        transfer_params.insert("email".to_string(), email.clone());
+    }
+    transfer_params.insert("name".to_string(), transfer_request.name.clone());
+    transfer_params.insert("phoneNo".to_string(), transfer_request.phone_no.clone());
+    transfer_params.insert("token".to_string(), token.clone());
+    transfer_params.insert("traceNumber".to_string(), transfer_request.trace_number.clone());
+
+    let transfer_request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &transfer_params)?;
+
+    println!("\n--- REQUEST (single transfer) ---");
+    println!("POST {}", transfer_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", transfer_request_auth);
+    println!("  Authorization: Bearer {}", token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", transfer_form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let token_for_request = token.clone();
+    let raw_transfer_body = tokio::task::spawn_blocking(move || {
+        let response_result = ureq::post(&transfer_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &transfer_request_auth)
+            .set("Authorization", &format!("Bearer {}", token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&transfer_form_data);
+
+        let response = match response_result {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(_status, resp)) => resp,
+            Err(e) => return Err(format!("ureq request failed: {}", e)),
+        };
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (single transfer raw) ---");
+    println!("{}", raw_transfer_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_transfer_body) {
+        println!("\n--- RESPONSE (single transfer pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let transfer_response: SingleTransferResponse = serde_json::from_str(&raw_transfer_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if transfer_response.is_success() {
+        println!("✅ Transfer response received");
+    } else {
+        println!("⚠️  Transfer rejected or timed out (as expected for scenario)");
+    }
+    println!("   Response Code: {}", transfer_response.status.code());
+    println!("   Message: {}", transfer_response.status.message);
 
     println!("\nStep 4: Check Status (expecting timeout)...");
     
@@ -86,33 +269,76 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
     
     let status_request = TransactionStatusRequest::new(trace_number.clone());
-    
-    match client.transaction_status(&token, status_request).await {
-        Ok(response) => {
-            println!("\n⚠️  Status check returned response");
-            println!("Response Code: {} - {}", response.status.code(), response.status.code().description());
-            println!("Message: {}", response.status.message);
-            
-            // Check if it's a timeout or unknown error (both acceptable for this test)
-            match response.status.code() {
-                ResponseCode::Timeout | ResponseCode::UnknownError => {
-                    println!("\n✅ TEST PASSED: Status check timed out/errored as expected!");
-                    println!("   Response Code: {}", response.status.code());
-                    println!("   This is the expected behavior for account 1250010399083");
-                }
-                _ => {
-                    println!("\n❌ TEST FAILED: Expected timeout/error, got: {}", response.status.code());
-                    if let Some(status_data) = response.status_data() {
-                        println!("   Transaction State: {}", status_data.transaction_state);
-                    }
-                }
-            }
+
+    let status_url = config.endpoint(endpoints::TRANSACTION_STATUS)?.to_string();
+    let status_form_data = serde_urlencoded::to_string(&status_request)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut status_params = BTreeMap::new();
+    status_params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    status_params.insert("token".to_string(), token.clone());
+    status_params.insert("traceNumber".to_string(), status_request.trace_number.clone());
+
+    let status_request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &status_params)?;
+
+    println!("\n--- REQUEST (transaction status) ---");
+    println!("POST {}", status_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", status_request_auth);
+    println!("  Authorization: Bearer {}", token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", status_form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let token_for_request = token.clone();
+    let raw_status_body = tokio::task::spawn_blocking(move || {
+        let response_result = ureq::post(&status_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &status_request_auth)
+            .set("Authorization", &format!("Bearer {}", token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&status_form_data);
+
+        let response = match response_result {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(_status, resp)) => resp,
+            Err(e) => return Err(format!("ureq request failed: {}", e)),
+        };
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (transaction status raw) ---");
+    println!("{}", raw_status_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_status_body) {
+        println!("\n--- RESPONSE (transaction status pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let status_response: TransactionStatusResponse = serde_json::from_str(&raw_status_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    println!("\n⚠️  Status check returned response");
+    println!("Response Code: {} - {}", status_response.status.code(), status_response.status.code().description());
+    println!("Message: {}", status_response.status.message);
+
+    match status_response.status.code() {
+        ResponseCode::Timeout | ResponseCode::UnknownError => {
+            println!("\n✅ TEST PASSED: Status check timed out/errored as expected!");
+            println!("   Response Code: {}", status_response.status.code());
+            println!("   This is the expected behavior for account 1250010399083");
         }
-        Err(e) => {
-            // Network/parsing errors also indicate timeout scenario
-            println!("\n✅ TEST PASSED: Status check failed as expected!");
-            println!("Error: {}", e);
-            println!("\n💡 This is the expected behavior for account 1250010399083");
+        _ => {
+            println!("\n❌ TEST FAILED: Expected timeout/error, got: {}", status_response.status.code());
+            if let Some(status_data) = status_response.status_data() {
+                println!("   Transaction State: {}", status_data.transaction_state);
+            }
         }
     }
 

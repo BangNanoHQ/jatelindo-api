@@ -7,8 +7,15 @@
 /// Usage:
 ///   cargo run --example uat/negative_transfer_2_3_different_token
 
-use jatelindo_api::{Credentials, InquiryRequest, JatelindoClient, ResponseCode, SingleTransferRequest};
+use jatelindo_api::{Credentials, InquiryRequest, InquiryResponse, ResponseCode, SingleTransferRequest, SingleTransferResponse};
+use jatelindo_api::auth::generate_request_auth;
+use jatelindo_api::config::endpoints;
+use jatelindo_api::Config;
+use jatelindo_api::LoginResponse;
+use serde_json;
+use std::collections::BTreeMap;
 use std::env;
+use ureq;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -24,11 +31,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_PASSWORD").unwrap_or_else(|_| "your_password".to_string()),
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
-
-    let client = JatelindoClient::development(credentials)?;
+    let credentials_for_logging = credentials.clone();
 
     println!("Step 1: Login to get valid token...");
-    let _valid_token = client.login().await?;
+
+    let config = Config::development()?;
+    let login_url = config.endpoint(endpoints::LOGIN)?.to_string();
+    let login_api_key = credentials_for_logging.api_key.clone();
+    let login_basic_auth = credentials_for_logging.basic_auth();
+
+    println!("\n--- REQUEST (login) ---");
+    println!("POST {}", login_url);
+    println!("Headers:");
+    println!("  APIKey: {}", login_api_key);
+    println!("  Authorization: Basic {}", login_basic_auth);
+    println!("Body: <empty>");
+
+    let login_raw_response_body = tokio::task::spawn_blocking(move || {
+        let response = ureq::post(&login_url)
+            .set("APIKey", &login_api_key)
+            .set("Authorization", &format!("Basic {}", login_basic_auth))
+            .set("Content-Length", "0")
+            .call()
+            .map_err(|e| format!("ureq request failed: {}", e))?;
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (login raw) ---");
+    println!("{}", login_raw_response_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&login_raw_response_body) {
+        println!("\n--- RESPONSE (login pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let login_response: LoginResponse = serde_json::from_str(&login_raw_response_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if !login_response.is_success() {
+        println!("\n❌ TEST FAILED: Login failed!");
+        println!("Response Code: {}", login_response.status.response_code);
+        println!("Message: {}", login_response.status.message);
+        println!("Description: {}", login_response.status.description);
+        return Err("Login failed".into());
+    }
+
+    let _valid_token = login_response
+        .token()
+        .ok_or_else(|| "Login response missing token".to_string())?
+        .to_string();
+
     println!("✅ Login successful\n");
 
     println!("Step 2: Using INVALID token for inquiry...");
@@ -43,14 +100,75 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "08123456789".to_string(),
         "Test User".to_string(),
     );
-    
-    match client.inquiry(&invalid_token, inquiry).await {
-        Ok(_) => {
-            println!("⚠️  Inquiry succeeded with invalid token (unexpected)\n");
-        }
-        Err(e) => {
-            println!("✅ Inquiry failed with invalid token (expected): {}\n", e);
-        }
+
+    let inquiry_url = config.endpoint(endpoints::INQUIRY)?.to_string();
+    let inquiry_form_data = serde_urlencoded::to_string(&inquiry)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut inquiry_params = BTreeMap::new();
+    inquiry_params.insert("accountNo".to_string(), inquiry.account_no.clone());
+    inquiry_params.insert("amount".to_string(), inquiry.amount.to_string());
+    inquiry_params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    inquiry_params.insert("channelId".to_string(), inquiry.channel_id.to_string());
+    if let Some(desc) = &inquiry.description {
+        inquiry_params.insert("description".to_string(), desc.clone());
+    }
+    if let Some(email) = &inquiry.email {
+        inquiry_params.insert("email".to_string(), email.clone());
+    }
+    inquiry_params.insert("name".to_string(), inquiry.name.clone());
+    inquiry_params.insert("phoneNo".to_string(), inquiry.phone_no.clone());
+    inquiry_params.insert("token".to_string(), invalid_token.to_string());
+
+    let inquiry_request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &inquiry_params)?;
+
+    println!("\n--- REQUEST (inquiry) ---");
+    println!("POST {}", inquiry_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", inquiry_request_auth);
+    println!("  Authorization: Bearer {}", invalid_token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", inquiry_form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let invalid_token_for_request = invalid_token.to_string();
+    let raw_inquiry_body = tokio::task::spawn_blocking(move || {
+        let response_result = ureq::post(&inquiry_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &inquiry_request_auth)
+            .set("Authorization", &format!("Bearer {}", invalid_token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&inquiry_form_data);
+
+        let response = match response_result {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(_status, resp)) => resp,
+            Err(e) => return Err(format!("ureq request failed: {}", e)),
+        };
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (inquiry raw) ---");
+    println!("{}", raw_inquiry_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_inquiry_body) {
+        println!("\n--- RESPONSE (inquiry pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let inquiry_response: InquiryResponse = serde_json::from_str(&raw_inquiry_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if inquiry_response.is_success() {
+        println!("⚠️  Inquiry succeeded with invalid token (unexpected)\n");
+    } else {
+        println!("✅ Inquiry rejected with invalid token (expected): {}\n", inquiry_response.status.code());
     }
 
     println!("Step 3: Execute Transfer with INVALID token...");
@@ -69,30 +187,93 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  To Account: {}", transfer_request.account_no);
     println!("  Amount: IDR {}", transfer_request.amount);
     println!("  Token: {} (INVALID)", invalid_token);
-    
-    match client.single_transfer(&invalid_token, transfer_request).await {
-        Ok(response) => {
-            println!("\n⚠️  TEST RESULT: Request returned success (unexpected)");
-            println!("Response Code: {}", response.status.code());
-            println!("Message: {}", response.status.message);
-            
-            // Check for invalid token/authorization error
-            match response.status.code() {
-                ResponseCode::UnauthorizedAccess | ResponseCode::UnknownError => {
-                    println!("\n✅ TEST PASSED: Invalid token properly rejected");
-                    println!("   Response: {}", response.status.code());
-                }
-                _ => {
-                    println!("\n❌ TEST FAILED: Unexpected response code");
-                    println!("   Expected: UnauthorizedAccess (A90) or UnknownError (E99)");
-                    println!("   Got: {}", response.status.code());
-                }
-            }
+
+    let transfer_url = config.endpoint(endpoints::SINGLE_TRANSFER)?.to_string();
+    let transfer_form_data = serde_urlencoded::to_string(&transfer_request)
+        .map_err(|e| format!("Form encoding error: {}", e))?;
+
+    let mut transfer_params = BTreeMap::new();
+    transfer_params.insert("accountNo".to_string(), transfer_request.account_no.clone());
+    transfer_params.insert("amount".to_string(), transfer_request.amount.to_string());
+    transfer_params.insert("APIKey".to_string(), credentials_for_logging.api_key.clone());
+    transfer_params.insert("channelId".to_string(), transfer_request.channel_id.to_string());
+    if let Some(desc) = &transfer_request.description {
+        transfer_params.insert("description".to_string(), desc.clone());
+    }
+    if let Some(email) = &transfer_request.email {
+        transfer_params.insert("email".to_string(), email.clone());
+    }
+    transfer_params.insert("name".to_string(), transfer_request.name.clone());
+    transfer_params.insert("phoneNo".to_string(), transfer_request.phone_no.clone());
+    transfer_params.insert("token".to_string(), invalid_token.to_string());
+    transfer_params.insert("traceNumber".to_string(), transfer_request.trace_number.clone());
+
+    let transfer_request_auth = generate_request_auth(&credentials_for_logging.hashed_secret(), &transfer_params)?;
+
+    println!("\n--- REQUEST (single transfer) ---");
+    println!("POST {}", transfer_url);
+    println!("Headers:");
+    println!("  APIKey: {}", credentials_for_logging.api_key);
+    println!("  RequestAuth: {}", transfer_request_auth);
+    println!("  Authorization: Bearer {}", invalid_token);
+    println!("Body (x-www-form-urlencoded):");
+    println!("  {}", transfer_form_data);
+
+    let api_key = credentials_for_logging.api_key.clone();
+    let invalid_token_for_request = invalid_token.to_string();
+    let raw_transfer_body = tokio::task::spawn_blocking(move || {
+        let response_result = ureq::post(&transfer_url)
+            .set("APIKey", &api_key)
+            .set("RequestAuth", &transfer_request_auth)
+            .set("Authorization", &format!("Bearer {}", invalid_token_for_request))
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .send_string(&transfer_form_data);
+
+        let response = match response_result {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(_status, resp)) => resp,
+            Err(e) => return Err(format!("ureq request failed: {}", e)),
+        };
+
+        response
+            .into_string()
+            .map_err(|e| format!("Failed to read response: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))??;
+
+    println!("\n--- RESPONSE (single transfer raw) ---");
+    println!("{}", raw_transfer_body);
+
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw_transfer_body) {
+        println!("\n--- RESPONSE (single transfer pretty JSON) ---");
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    }
+
+    let transfer_response: SingleTransferResponse = serde_json::from_str(&raw_transfer_body)
+        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+    if transfer_response.is_success() {
+        println!("\n❌ TEST FAILED: Transfer succeeded (unexpected)");
+        println!("Response Code: {}", transfer_response.status.code());
+        println!("Message: {}", transfer_response.status.message);
+        println!("Description: {}", transfer_response.status.description);
+    } else {
+        println!("\n✅ Transfer rejected (expected for invalid token)");
+        println!("Response Code: {}", transfer_response.status.code());
+        println!("Message: {}", transfer_response.status.message);
+        println!("Description: {}", transfer_response.status.description);
+    }
+
+    match transfer_response.status.code() {
+        ResponseCode::UnauthorizedAccess | ResponseCode::UnknownError => {
+            println!("\n✅ TEST PASSED: Invalid token properly rejected");
+            println!("   Response: {}", transfer_response.status.code());
         }
-        Err(e) => {
-            println!("\n✅ TEST PASSED: Transfer failed as expected!");
-            println!("Error: {}", e);
-            println!("\n💡 Invalid token was properly rejected");
+        _ => {
+            println!("\n❌ TEST FAILED: Unexpected response code");
+            println!("   Expected: UnauthorizedAccess (A90) or UnknownError (E99)");
+            println!("   Got: {}", transfer_response.status.code());
         }
     }
 
