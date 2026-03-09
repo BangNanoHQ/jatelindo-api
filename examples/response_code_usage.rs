@@ -21,7 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET").unwrap_or_else(|_| "your_secret".to_string()),
     );
 
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     // Login
     println!("Step 1: Login...");

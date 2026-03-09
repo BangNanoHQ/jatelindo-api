@@ -29,12 +29,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let credentials_for_logging = credentials.clone();
 
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     println!("Executing: Login request...");
 
     // Log actual request details (login is a POST with no body)
-    let config = Config::development()?;
+    let config = Config::from_env()?;
     let url = config.endpoint(endpoints::LOGIN)?;
     let request_url = url.to_string();
     let request_api_key = credentials_for_logging.api_key.clone();

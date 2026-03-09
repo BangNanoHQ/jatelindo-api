@@ -37,7 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("   Username: devids");
     println!("   API Key: 534715a1-...666c\n");
 
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     // Test 1: Login
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");

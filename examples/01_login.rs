@@ -24,7 +24,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     println!("Creating client for development environment...");
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     println!("Attempting login...\n");
     

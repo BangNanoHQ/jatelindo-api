@@ -35,21 +35,36 @@ tokio = { version = "1.32.0", features = ["full"] }
 The library supports the following environment variables:
 
 | Variable | Description | Default |
-|----------|-------------|---------|
-| `JATELINDO_DEV_URL` | Development API URL | `https://dev-transferonline.fello.id:14890` |
-| `JATELINDO_PROD_URL` | Production API URL | `https://transferonline.fello.id:14890` |
+|----------|-------------|---------||
+| `JATELINDO_ENV` | Environment: "development" or "production" | `development` |
+| `JATELINDO_URL` | API Base URL | Auto-selected based on `JATELINDO_ENV` |
 | `JATELINDO_API_KEY` | Your API key | - |
 | `JATELINDO_USERNAME` | Your username | - |
 | `JATELINDO_PASSWORD` | Your password | - |
 | `JATELINDO_SECRET` | Your secret key | - |
 
-**Example `.env` file:**
+**Default URLs by Environment:**
+- Development: `https://dev-transferonline.fello.id:14890`
+- Production: `https://transferonline.fello.id:14890`
+
+**Example `.env` file for development:**
 ```bash
-JATELINDO_DEV_URL=https://dev-transferonline.fello.id:14890
+JATELINDO_ENV=development
+JATELINDO_URL=https://dev-transferonline.fello.id:14890
 JATELINDO_API_KEY=534715a1-348e-11ee-80e3-00259064666c
 JATELINDO_USERNAME=devids
 JATELINDO_PASSWORD=dlijlk125
 JATELINDO_SECRET=uihjbmn1281AS8sh1
+```
+
+**Example `.env` file for production:**
+```bash
+JATELINDO_ENV=production
+JATELINDO_URL=https://transferonline.fello.id:14890
+JATELINDO_API_KEY=your-production-api-key
+JATELINDO_USERNAME=your-prod-username
+JATELINDO_PASSWORD=your-prod-password
+JATELINDO_SECRET=your-prod-secret
 ```
 
 ## Quick Start
@@ -68,16 +83,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("JATELINDO_SECRET")?,
     );
 
-    // Create client for development environment
-    // Uses JATELINDO_DEV_URL if set, otherwise uses default
-    let mut client = JatelindoClient::development(credentials)?;
+    // Create client (reads JATELINDO_ENV and JATELINDO_URL from environment)
+    // Defaults to development environment if JATELINDO_ENV is not set
+    let client = JatelindoClient::new(credentials)?;
 
     // Login to get session token
-    let login_response = client.login().await?;
+    let token = client.login().await?;
     println!("Logged in successfully!");
 
     // Check balance
-    let balance = client.balance_inquiry().await?;
+    let balance = client.balance_inquiry(&token).await?;
     println!("Balance: {:?}", balance.balance_data());
 
     // Inquiry before transfer (REQUIRED!)
@@ -89,7 +104,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Lionel Messi".to_string(),    // name
     );
 
-    let inquiry_response = client.inquiry(inquiry_request).await?;
+    let inquiry_response = client.inquiry(&token, inquiry_request).await?;
     println!("Account verified: {}", inquiry_response.inquiry_info.unwrap().account_name);
 
     // Execute transfer using exact name from inquiry
@@ -103,7 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         inquiry_response.inquiry_info.unwrap().account_name,  // Use exact name from inquiry
     );
 
-    let transfer_response = client.single_transfer(transfer_request).await?;
+    let transfer_response = client.single_transfer(&token, transfer_request).await?;
     
     if transfer_response.needs_status_check() {
         println!("Transfer submitted, checking status...");
@@ -111,6 +126,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
         
         let status = client.transaction_status(
+            &token,
             TransactionStatusRequest::new("TRACE123456789".to_string())
         ).await?;
         
@@ -127,14 +143,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 Authenticate and obtain a session token:
 
 ```rust
-let login_response = client.login().await?;
+let token = client.login().await?;
+// Store this token and use it for subsequent requests
 ```
 
 ### Balance Inquiry
 Check your account balance:
 
 ```rust
-let balance = client.balance_inquiry().await?;
+let balance = client.balance_inquiry(&token).await?;
 if let Some(data) = balance.balance_data() {
     println!("Balance: {}", data.account_balance);
 }
@@ -151,7 +168,7 @@ let request = TransactionHistoryRequest::new(
     "2024-01-31".to_string(),
 );
 
-let history = client.transaction_history(request).await?;
+let history = client.transaction_history(&token, request).await?;
 for transaction in history.transactions() {
     println!("{}: {}", transaction.transaction_number, transaction.amount);
 }
@@ -169,7 +186,7 @@ let inquiry = InquiryRequest::new(
     "John Doe".to_string(),
 );
 
-let response = client.inquiry(inquiry).await?;
+let response = client.inquiry(&token, inquiry).await?;
 println!("Account: {}", response.inquiry_info.unwrap().account_name);
 ```
 
@@ -186,7 +203,7 @@ let transfer = SingleTransferRequest::new(
     "John Doe".to_string(),
 );
 
-let response = client.single_transfer(transfer).await?;
+let response = client.single_transfer(&token, transfer).await?;
 ```
 
 ### Transaction Status
@@ -196,7 +213,7 @@ Check the status of a transaction:
 use jatelindo_api::TransactionStatusRequest;
 
 let request = TransactionStatusRequest::new("TRACE_NUMBER".to_string());
-let status = client.transaction_status(request).await?;
+let status = client.transaction_status(&token, request).await?;
 
 if status.is_processed() {
     println!("Transaction completed!");
@@ -264,28 +281,33 @@ match client.login().await {
 
 ## Configuration
 
-### Development Environment
+The client automatically reads configuration from environment variables:
 
 ```rust
-let client = JatelindoClient::development(credentials)?;
+// Set environment variables before creating the client
+std::env::set_var("JATELINDO_ENV", "development");
+std::env::set_var("JATELINDO_URL", "https://dev-transferonline.fello.id:14890");
+
+let client = JatelindoClient::new(credentials)?;
 ```
 
-### Production Environment
+### Switching Between Environments
 
-```rust
-let client = JatelindoClient::production(credentials)?;
+Simply change your `.env` file:
+
+**Development:**
+```bash
+JATELINDO_ENV=development
+JATELINDO_URL=https://dev-transferonline.fello.id:14890
 ```
 
-### Custom Configuration
-
-```rust
-use jatelindo_api::Config;
-
-let config = Config::new("https://custom-endpoint.com")?
-    .with_timeout(60); // 60 seconds timeout
-
-let client = JatelindoClient::new(config, credentials)?;
+**Production:**
+```bash
+JATELINDO_ENV=production
+JATELINDO_URL=https://transferonline.fello.id:14890
 ```
+
+No code changes required!
 
 ## Security
 
@@ -341,11 +363,11 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 **Correct workflow:**
 ```rust
 // 1. Login
-client.login().await?;
+let token = client.login().await?;
 
 // 2. Perform inquiry
 let inquiry = InquiryRequest::new(/* ... */);
-let inquiry_result = client.inquiry(inquiry).await?;
+let inquiry_result = client.inquiry(&token, inquiry).await?;
 
 // 3. Execute transfer using the EXACT name from inquiry
 let transfer = SingleTransferRequest::new(
@@ -356,7 +378,7 @@ let transfer = SingleTransferRequest::new(
     phone,
     inquiry_result.inquiry_info.unwrap().account_name,  // ← Use exact name!
 );
-client.single_transfer(transfer).await?;
+client.single_transfer(&token, transfer).await?;
 ```
 
 ### Trace Number Requirements

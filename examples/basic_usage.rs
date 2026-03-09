@@ -18,7 +18,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Create client for development environment
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     println!("=== Jatelindo Transfer API Example ===\n");
 

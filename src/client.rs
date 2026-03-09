@@ -11,9 +11,13 @@ use std::time::Duration;
 /// This client is fully stateless - it does not store session tokens.
 /// The consumer is responsible for managing tokens (e.g., in Postgres, Redis, or memory).
 /// 
+/// Configuration is read from environment variables:
+/// - JATELINDO_ENV: "development" or "production" (defaults to "development")
+/// - JATELINDO_URL: Base URL for the API (optional, uses defaults based on environment)
+/// 
 /// Typical usage:
 /// ```rust
-/// let client = JatelindoClient::development(credentials)?;
+/// let client = JatelindoClient::new(credentials)?;
 /// 
 /// // Login returns a token string
 /// let token = client.login().await?;
@@ -34,48 +38,45 @@ pub struct JatelindoClient {
 }
 
 impl JatelindoClient {
-    /// Create a new Jatelindo API client
-    pub fn new(config: Config, credentials: Credentials) -> Result<Self> {
-        let http_client = HttpClient::builder()
-            .timeout(Duration::from_secs(config.timeout_secs))
-            .build()
-            .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?;
-
-        Ok(Self {
-            config,
-            credentials,
-            http_client,
-        })
-    }
-
-    /// Create a client for development environment
-    /// Note: Accepts invalid SSL certificates for development servers
-    pub fn development(credentials: Credentials) -> Result<Self> {
-        let config = Config::development()?;
+    /// Create a new Jatelindo API client from environment variables
+    /// 
+    /// Reads configuration from:
+    /// - JATELINDO_ENV: "development" or "production" (defaults to "development")
+    /// - JATELINDO_URL: Base URL for the API (optional, uses defaults based on environment)
+    /// 
+    /// Development environment automatically:
+    /// - Accepts invalid SSL certificates (for self-signed certs)
+    /// - Uses HTTP/1.1 only (server compatibility)
+    /// - Disables connection pooling
+    /// - Uses title case headers
+    pub fn new(credentials: Credentials) -> Result<Self> {
+        let config = Config::from_env()?;
         
-        // Development client accepts invalid certificates (self-signed, etc.)
-        // Use HTTP/1.1 only - server doesn't support HTTP/2 properly
-        // Disable connection pooling and use title case headers for compatibility
-        let http_client = HttpClient::builder()
-            .timeout(Duration::from_secs(config.timeout_secs))
-            .danger_accept_invalid_certs(true)
-            .http1_only()
-            .pool_max_idle_per_host(0)
-            .http1_title_case_headers()
-            .build()
-            .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?;
+        let http_client = if config.is_development() {
+            // Development client accepts invalid certificates (self-signed, etc.)
+            // Use HTTP/1.1 only - server doesn't support HTTP/2 properly
+            // Disable connection pooling and use title case headers for compatibility
+            HttpClient::builder()
+                .timeout(Duration::from_secs(config.timeout_secs))
+                .danger_accept_invalid_certs(true)
+                .http1_only()
+                .pool_max_idle_per_host(0)
+                .http1_title_case_headers()
+                .build()
+                .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?
+        } else {
+            // Production client with standard settings
+            HttpClient::builder()
+                .timeout(Duration::from_secs(config.timeout_secs))
+                .build()
+                .map_err(|e| JatelindoError::ConfigError(format!("Failed to build HTTP client: {}", e)))?
+        };
 
         Ok(Self {
             config,
             credentials,
             http_client,
         })
-    }
-
-    /// Create a client for production environment
-    pub fn production(credentials: Credentials) -> Result<Self> {
-        let config = Config::production()?;
-        Self::new(config, credentials)
     }
 
     /// Login and return a session token string

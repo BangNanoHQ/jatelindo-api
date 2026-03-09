@@ -35,7 +35,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Step 1: Login...");
 
-    let config = Config::development()?;
+    let config = Config::from_env()?;
     let login_url = config.endpoint(endpoints::LOGIN)?.to_string();
     let login_api_key = credentials_for_logging.api_key.clone();
     let login_basic_auth = credentials_for_logging.basic_auth();

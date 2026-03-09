@@ -8,40 +8,73 @@ pub struct Config {
     pub base_url: Url,
     /// Request timeout in seconds
     pub timeout_secs: u64,
+    /// Environment (development or production)
+    pub environment: Environment,
+}
+
+/// Environment type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Environment {
+    Development,
+    Production,
 }
 
 impl Config {
-    /// Create a new configuration with the given base URL
-    pub fn new(base_url: &str) -> Result<Self> {
-        let url = Url::parse(base_url)
-            .map_err(|e| JatelindoError::ConfigError(format!("Invalid base URL: {}", e)))?;
+    /// Create a new configuration from environment variables
+    /// 
+    /// Reads:
+    /// - JATELINDO_ENV: "development" or "production" (defaults to "development")
+    /// - JATELINDO_URL: Base URL for the API (required)
+    /// 
+    /// If JATELINDO_URL is not set, uses default URLs based on environment:
+    /// - Development: https://dev-transferonline.fello.id:14890
+    /// - Production: https://transferonline.fello.id:14890
+    pub fn from_env() -> Result<Self> {
+        let env_str = std::env::var("JATELINDO_ENV")
+            .unwrap_or_else(|_| "development".to_string());
+        
+        let environment = match env_str.to_lowercase().as_str() {
+            "production" | "prod" => Environment::Production,
+            "development" | "dev" => Environment::Development,
+            _ => {
+                return Err(JatelindoError::ConfigError(
+                    format!("Invalid JATELINDO_ENV value: '{}'. Must be 'development' or 'production'", env_str)
+                ));
+            }
+        };
+
+        let default_url = match environment {
+            Environment::Development => "https://dev-transferonline.fello.id:14890",
+            Environment::Production => "https://transferonline.fello.id:14890",
+        };
+
+        let url_str = std::env::var("JATELINDO_URL")
+            .unwrap_or_else(|_| default_url.to_string());
+        
+        let url = Url::parse(&url_str)
+            .map_err(|e| JatelindoError::ConfigError(format!("Invalid JATELINDO_URL: {}", e)))?;
 
         Ok(Self {
             base_url: url,
             timeout_secs: 30,
+            environment,
         })
-    }
-
-    /// Create configuration for development environment
-    /// Uses JATELINDO_DEV_URL environment variable, or defaults to the public dev URL
-    pub fn development() -> Result<Self> {
-        let url = std::env::var("JATELINDO_DEV_URL")
-            .unwrap_or_else(|_| "https://dev-transferonline.fello.id:14890".to_string());
-        Self::new(&url)
-    }
-
-    /// Create configuration for production environment
-    /// Uses JATELINDO_PROD_URL environment variable, or defaults to the production URL
-    pub fn production() -> Result<Self> {
-        let url = std::env::var("JATELINDO_PROD_URL")
-            .unwrap_or_else(|_| "https://transferonline.fello.id:14890".to_string());
-        Self::new(&url)
     }
 
     /// Set custom timeout
     pub fn with_timeout(mut self, timeout_secs: u64) -> Self {
         self.timeout_secs = timeout_secs;
         self
+    }
+
+    /// Check if this is a development environment
+    pub fn is_development(&self) -> bool {
+        self.environment == Environment::Development
+    }
+
+    /// Check if this is a production environment
+    pub fn is_production(&self) -> bool {
+        self.environment == Environment::Production
     }
 
     /// Build endpoint URL
@@ -78,17 +111,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_config_creation() {
-        let config = Config::development().unwrap();
-        assert_eq!(
-            config.base_url.as_str(),
-            "https://dev-transferonline.fello.id:14991/"
-        );
+    fn test_config_from_env() {
+        unsafe {
+            std::env::set_var("JATELINDO_ENV", "development");
+            std::env::set_var("JATELINDO_URL", "https://dev-transferonline.fello.id:14890");
+        }
+        
+        let config = Config::from_env().unwrap();
+        assert_eq!(config.environment, Environment::Development);
+        assert!(config.is_development());
     }
 
     #[test]
     fn test_endpoint_building() {
-        let config = Config::development().unwrap();
+        unsafe {
+            std::env::set_var("JATELINDO_ENV", "development");
+            std::env::set_var("JATELINDO_URL", "https://dev-transferonline.fello.id:14890");
+        }
+        
+        let config = Config::from_env().unwrap();
         let endpoint = config.endpoint(endpoints::LOGIN).unwrap();
         assert!(endpoint.as_str().contains("Host/Transfer/Session/Login"));
     }

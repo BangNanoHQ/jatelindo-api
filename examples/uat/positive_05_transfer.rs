@@ -36,11 +36,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let credentials_for_logging = credentials.clone();
 
-    let client = JatelindoClient::development(credentials)?;
+    let client = JatelindoClient::new(credentials)?;
 
     println!("Step 1: Login...");
 
-    let config = Config::development()?;
+    let config = Config::from_env()?;
     let login_url = config.endpoint(endpoints::LOGIN)?.to_string();
     let login_api_key = credentials_for_logging.api_key.clone();
     let login_basic_auth = credentials_for_logging.basic_auth();

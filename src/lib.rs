@@ -13,7 +13,7 @@ pub mod transfer;
 pub use auth::{Credentials, SessionToken};
 pub use channels::{Channel, ChannelType, get_channels, get_bank_channels, get_ewallet_channels, get_channel_by_id, get_channel_by_alias};
 pub use client::JatelindoClient;
-pub use config::Config;
+pub use config::{Config, Environment};
 pub use error::{JatelindoError, Result};
 pub use types::{ResponseCode, Status};
 
