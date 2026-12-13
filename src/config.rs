@@ -56,7 +56,11 @@ impl Config {
 
         Ok(Self {
             base_url: url,
-            timeout_secs: 30,
+            timeout_secs: std::env::var("JATELINDO_TIMEOUT_SECONDS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .filter(|s| *s > 0)
+                .unwrap_or(55),
             environment,
         })
     }

@@ -38,6 +38,7 @@ The library supports the following environment variables:
 |----------|-------------|---------||
 | `JATELINDO_ENV` | Environment: "development" or "production" | `development` |
 | `JATELINDO_URL` | API Base URL | Auto-selected based on `JATELINDO_ENV` |
+| `JATELINDO_TIMEOUT_SECONDS` | The longest a call may take. A transfer that timed out may have been sent: ask for its status | `55` |
 | `JATELINDO_API_KEY` | Your API key | - |
 | `JATELINDO_USERNAME` | Your username | - |
 | `JATELINDO_PASSWORD` | Your password | - |

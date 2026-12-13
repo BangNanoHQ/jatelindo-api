@@ -14,6 +14,9 @@ use std::time::Duration;
 /// Configuration is read from environment variables:
 /// - JATELINDO_ENV: "development" or "production" (defaults to "development")
 /// - JATELINDO_URL: Base URL for the API (optional, uses defaults based on environment)
+/// - JATELINDO_TIMEOUT_SECONDS: The longest a call may take (defaults to 55).
+///   A transfer that timed out may have been sent: ask for its status, never
+///   send it again.
 /// 
 /// Typical usage:
 /// ```rust
@@ -79,6 +82,15 @@ impl JatelindoClient {
         })
     }
 
+    /// One per call, as ureq's own functions do: no connection is reused, so
+    /// no request is repeated on a stale one. The limit covers the whole call,
+    /// from connecting to the last byte of the answer.
+    fn agent(&self) -> ureq::Agent {
+        ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(self.config.timeout_secs))
+            .build()
+    }
+
     /// Login and return a session token string
     /// 
     /// The token is NOT stored in the client. The caller is responsible for
@@ -93,11 +105,13 @@ impl JatelindoClient {
         let url_string = url.to_string();
         let api_key = self.credentials.api_key.clone();
         let basic_auth = self.credentials.basic_auth();
+        let agent = self.agent();
 
         // Use ureq in a blocking task since it's synchronous
         let login_response = tokio::task::spawn_blocking(move || {
             // ureq preserves exact header casing
-            let response = ureq::post(&url_string)
+            let response = agent
+                .post(&url_string)
                 .set("APIKey", &api_key) // Exact casing preserved!
                 .set("Authorization", &format!("Basic {}", basic_auth))
                 .set("Content-Length", "0")
@@ -137,13 +151,14 @@ impl JatelindoClient {
 
     /// Helper method to make POST requests with ureq (preserves exact header casing)
     async fn ureq_post_json<T: serde::de::DeserializeOwned + Send + 'static>(
+        agent: ureq::Agent,
         url: String,
         api_key: String,
         headers: Vec<(&'static str, String)>,
         form_data: Option<String>,
     ) -> Result<T> {
         tokio::task::spawn_blocking(move || {
-            let mut request = ureq::post(&url).set("APIKey", &api_key);
+            let mut request = agent.post(&url).set("APIKey", &api_key);
             
             // Add additional headers
             for (key, value) in headers {
@@ -175,12 +190,13 @@ impl JatelindoClient {
 
     /// Helper method to make GET requests with ureq (preserves exact header casing)
     async fn ureq_get_json<T: serde::de::DeserializeOwned + Send + 'static>(
+        agent: ureq::Agent,
         url: String,
         api_key: String,
         headers: Vec<(&'static str, String)>,
     ) -> Result<T> {
         tokio::task::spawn_blocking(move || {
-            let mut request = ureq::get(&url).set("APIKey", &api_key);
+            let mut request = agent.get(&url).set("APIKey", &api_key);
             
             // Add additional headers
             for (key, value) in headers {
@@ -222,6 +238,7 @@ impl JatelindoClient {
         ];
 
         let balance_response: BalanceInquiryResponse = Self::ureq_post_json(
+            self.agent(),
             url,
             self.credentials.api_key.clone(),
             headers,
@@ -259,6 +276,7 @@ impl JatelindoClient {
         ];
 
         let history_response: TransactionHistoryResponse = Self::ureq_post_json(
+            self.agent(),
             url,
             self.credentials.api_key.clone(),
             headers,
@@ -299,15 +317,7 @@ impl JatelindoClient {
         params.insert("phoneNo".to_string(), request.phone_no.clone());
         params.insert("token".to_string(), token.to_string());
 
-        // Debug: print RequestAuth string
-        let mut auth_string = format!("secret={}", self.credentials.hashed_secret());
-        for (key, value) in params.iter() {
-            auth_string.push_str(&format!("/{}={}", key, value));
-        }
-        eprintln!("DEBUG Inquiry RequestAuth string: {}", auth_string);
-
         let request_auth = self.generate_request_auth(&params)?;
-        eprintln!("DEBUG Inquiry RequestAuth hash: {}", request_auth);
 
         // Serialize request to URL-encoded form data
         let form_data = serde_urlencoded::to_string(&request)
@@ -319,6 +329,7 @@ impl JatelindoClient {
         ];
 
         let inquiry_response: InquiryResponse = Self::ureq_post_json(
+            self.agent(),
             url,
             self.credentials.api_key.clone(),
             headers,
@@ -377,6 +388,7 @@ impl JatelindoClient {
         ];
 
         let transfer_response: SingleTransferResponse = Self::ureq_post_json(
+            self.agent(),
             url,
             self.credentials.api_key.clone(),
             headers,
@@ -424,6 +436,7 @@ impl JatelindoClient {
         ];
 
         let status_response: TransactionStatusResponse = Self::ureq_post_json(
+            self.agent(),
             url.to_string(),
             self.credentials.api_key.clone(),
             headers,

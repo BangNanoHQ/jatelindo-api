@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 /// Credentials for API authentication
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Credentials {
     /// API Key provided by JPA
     pub api_key: String,
@@ -14,6 +14,13 @@ pub struct Credentials {
     pub password: String,
     /// Secret key provided by JPA (will be MD5 hashed)
     pub secret: String,
+}
+
+/// Never the values: whatever logs a client with {:?} must not log these.
+impl std::fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Credentials(..)")
+    }
 }
 
 impl Credentials {
