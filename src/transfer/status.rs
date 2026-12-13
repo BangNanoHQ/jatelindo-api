@@ -40,7 +40,8 @@ impl TransactionStatusRequest {
 pub struct TransactionStatusResponse {
     #[serde(rename = "TransactionStatusResponse")]
     pub transaction_status_response: Option<Vec<TransactionStatusData>>,
-    #[serde(rename = "traceNumber")]
+    /// Not in the partner's own example, so an answer without it is readable
+    #[serde(rename = "traceNumber", default)]
     pub trace_number: String,
     pub status: Status,
 }
